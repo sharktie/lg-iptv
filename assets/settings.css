@@ -175,11 +175,18 @@
 }
 
 /* ── Settings body: panels + QR side-by-side ─────────────────────────────────── */
+/* `1 1 auto`, never `flex: 1`. The modal has no height of its own, only a
+   max-height, so its height is the sum of its children's. Chromium 38 (webOS 3)
+   and the WebKit of webOS 1/2 read `flex: 1` as `1 1 0px`, and under a
+   max-height they size a 0px child at exactly 0: the body — profiles, editor,
+   QR code — collapsed, and webOS 3 showed only the header and the tabs. A
+   content-sized basis behaves the same on every engine: the body is as tall as
+   its content and shrinks (min-height:0) once the modal reaches 92vh. */
 #settings-body {
     display: -webkit-box;
     display: flex;
     -webkit-box-flex: 1;
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
 }
@@ -217,6 +224,23 @@
 @keyframes panelIn {
     from { opacity: 0; transform: translateX(8px); }
     to   { opacity: 1; transform: translateX(0); }
+}
+
+/* Scroll, never squash. Engines before Chromium 44 (webOS 3, and webOS 1/2)
+   have no automatic minimum size for flex items, so when a tab is taller than
+   its panel they shrink every child to fit instead of scrolling — dropdowns
+   crushed into thin bars over their labels. Newer engines already keep each
+   child at its content height; this makes old ones do the same. A field group
+   also needs its content height as its basis: its `flex: 1` is meant for
+   side-by-side rows, and a 0 basis here would collapse it to nothing. It still
+   takes its share of any spare height, as it always has. */
+.settings-panel > *,
+#profiles-list > *,
+#remote-qr-inner > * {
+    flex-shrink: 0;
+}
+.settings-panel > .field-group {
+    flex: 1 0 auto;
 }
 
 /* Profiles panel needs no extra padding — layout manages its own spacing */
@@ -394,6 +418,7 @@
     display: flex;
     flex-direction: column;
     gap: 1.125rem;
+    flex-shrink: 0;     /* #profile-editor scrolls; see "Scroll, never squash" */
 }
 /* The `display:flex` above otherwise overrides the [hidden] attribute, leaving
    the form visible in the empty (no-profile) state. */
@@ -747,7 +772,9 @@
     flex-direction: column;
     gap: 0.75rem;
     overflow-y: auto;
-    height: 100%;
+    /* No height:100% — the section's default stretch sizes this column. Before
+       Chromium ~49 a percentage of a flex-sized parent is ignored, which left
+       it content-high and unable to scroll on webOS 3. */
     box-sizing: border-box;
     scrollbar-width: thin;
     scrollbar-color: rgba(255,255,255,0.08) transparent;

@@ -227,8 +227,8 @@ html.no-flex-gap .tab-btn > * + * {
     display: -webkit-flex;
     display: flex;
     -webkit-box-flex: 1;
-    -webkit-flex: 1;
-            flex: 1;
+    -webkit-flex: 1 1 auto;
+            flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
 }
@@ -278,6 +278,16 @@ html.no-flex-gap .settings-panel > * + * {
 @keyframes panelIn {
     from { opacity: 0; -webkit-transform: translateX(8px); transform: translateX(8px); }
     to   { opacity: 1; -webkit-transform: translateX(0); transform: translateX(0); }
+}
+.settings-panel > *,
+#profiles-list > *,
+#remote-qr-inner > * {
+    -webkit-flex-shrink: 0;
+            flex-shrink: 0;
+}
+.settings-panel > .field-group {
+    -webkit-flex: 1 0 auto;
+            flex: 1 0 auto;
 }
 #panel-profiles {
     padding: 0;
@@ -490,6 +500,8 @@ html.no-flex-gap #editor-empty > * + * {
     -webkit-flex-direction: column;
             flex-direction: column;
     gap: 1.125rem;
+    -webkit-flex-shrink: 0;
+            flex-shrink: 0;
 }
 
 html.no-flex-gap #editor-form > * + * {
@@ -910,7 +922,6 @@ html.no-flex-gap .diag-block > * + * {
             flex-direction: column;
     gap: 0.75rem;
     overflow-y: auto;
-    height: 100%;
     box-sizing: border-box;
     scrollbar-width: thin;
     scrollbar-color: rgba(255,255,255,0.08) transparent;

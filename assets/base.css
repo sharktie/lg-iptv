@@ -47,6 +47,17 @@ body {
     font-size: 1.375rem;
 }
 
+/* The `hidden` attribute must always win. The browser's own [hidden] rule is
+   weaker than any author `display`, so an element styled display:flex stayed
+   on screen while "hidden": Catch-up's hidden Continue Watching pane kept the
+   top half of the screen and pushed the programme list to the bottom. */
+[hidden] { display: none !important; }
+
+/* Focus ring. :focus-visible is Chromium 86+, so webOS 3–6 drop both rules
+   that use it and fall back to the browser's own ring. The plain :focus rule
+   gives them the ring newer TVs draw for the D-pad; on newer engines the two
+   rules after it take over exactly as before. */
+*:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
 *:focus:not(:focus-visible) { outline: none; }
 *:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 

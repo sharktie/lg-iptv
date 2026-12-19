@@ -257,7 +257,7 @@ html.no-flex-gap #tl-nav > * + * { margin-left: 0.625rem; }
 #tl-now { font-weight: 600; color: #e5001e; color: var(--accent); border-color: #b0001a; border-color: var(--accent-dim); }
 #tl-now:hover { color: #fff; }
 #tl-time-header-wrap { -webkit-flex: 1; flex: 1; position: relative; overflow: hidden; }
-#tl-time-header { display: -webkit-flex; display: flex; height: 100%; }
+#tl-time-header { display: -webkit-flex; display: flex; position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .tl-header-slot {
     -webkit-flex: 1;
             flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding-left: 0.875rem;

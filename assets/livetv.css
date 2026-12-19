@@ -236,7 +236,11 @@
 #tl-now { font-weight: 600; color: var(--accent); border-color: var(--accent-dim); }
 #tl-now:hover { color: #fff; }
 #tl-time-header-wrap { flex: 1; position: relative; overflow: hidden; }
-#tl-time-header { display: flex; height: 100%; }
+/* Pinned to the (positioned) wrap rather than height:100% — the wrap's height
+   comes from the bar's stretch, and before Chromium ~49 a percentage of a
+   flex-sized parent is ignored, leaving the time labels top-aligned in a
+   short row on webOS 3. */
+#tl-time-header { display: flex; position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .tl-header-slot {
     flex: 1; display: flex; align-items: center; padding-left: 0.875rem;
     font-size: 1.0625rem; font-weight: 600; color: var(--text-dim);

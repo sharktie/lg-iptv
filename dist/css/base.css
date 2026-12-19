@@ -35,7 +35,8 @@ html, body {
 body {
     font-size: 1.375rem;
 }
-
+[hidden] { display: none !important; }
+*:focus { outline: 3px solid #e5001e; outline: 3px solid var(--accent); outline-offset: 2px; }
 *:focus:not(:focus-visible) { outline: none; }
 *:focus-visible { outline: 3px solid #e5001e; outline: 3px solid var(--accent); outline-offset: 2px; }
 .tv-input-active {
