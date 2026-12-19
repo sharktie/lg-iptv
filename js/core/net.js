@@ -5,11 +5,12 @@
  * and settings.js `updFetch`) — each with its own timeout and its own idea of
  * what counts as an error.
  *
- * Everything here goes through the fetch/AbortController shims in polyfills.js,
- * which is why the timeout is expressed as a plain setTimeout + abort rather
- * than anything newer: on webOS 5.40 AbortController is stubbed and the signal
- * is stripped before it reaches native fetch, so the timer must not be the only
- * thing keeping the promise honest.
+ * fetch and AbortController are native on newer TVs and come from the standard
+ * polyfills in dist/js/vendor/compat.js (whatwg-fetch, abortcontroller-polyfill)
+ * on older ones. The timeout still rejects the promise itself rather than
+ * trusting abort() to: on webOS 4/5 the polyfilled controller can't reach the
+ * TV's native request, so the timer must not be the only thing keeping the
+ * promise honest.
  *
  * ES5 — Babel target is Chrome 38.                                            */
 window.Net = (function () {
@@ -36,9 +37,10 @@ window.Net = (function () {
        the raw Response whatever its status.
 
        The timer rejects the promise ITSELF rather than relying on abort() to
-       make fetch reject. On webOS 4 and 5 there is no real AbortController:
-       polyfills.js stubs it and strips the stub signal before native fetch
-       sees it, so abort() cancels nothing — and when the timeout's only job
+       make fetch reject. On webOS 4 and 5 there is no native AbortController,
+       and a polyfilled signal can't be handed to the TV's native fetch — an
+       older version of the app stubbed it so abort() cancelled nothing, and
+       when the timeout's only job
        was to call abort(), a server that accepted the connection and then
        never answered hung the request forever. That is how a dead entry in a
        profile's URL list stalled login on "Trying 1/3…" indefinitely instead
@@ -80,12 +82,6 @@ window.Net = (function () {
         if (opts.headers) init.headers = opts.headers;
         if (opts.body)    init.body    = opts.body;
         if (opts.cache)   init.cache   = opts.cache;
-        /* Honoured by the XHR shim in polyfills.js, which cannot decide after
-           the fact whether a caller wants bytes or text. Native fetch ignores
-           the key and serves arrayBuffer() regardless, so passing it always is
-           safe on both paths. */
-        if (opts.responseType) init.responseType = opts.responseType;
-
         return timed(url, init, opts.timeout).then(function (res) {
             if (!res.ok) throw httpError(res.status, url);
             return res;

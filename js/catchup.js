@@ -34,7 +34,7 @@
             .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function load(key, fb) { try { var v = localStorage.getItem(key); return v != null ? JSON.parse(v) : fb; } catch (e) { return fb; } }
-    function save(key, v)  { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+    function save(key, v)  { Store.set(key, v); }
     function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, n)); }
 
     /* ── EPG helpers ─────────────────────────────────────────────────── */
@@ -140,17 +140,10 @@
         ]).then(function (res) {
             var cats = res[0] || [], list = res[1] || [];
             var arch = [];
+            /* xtreamGetLiveChannels has already shaped these with
+               Models.channel, which keeps the archive fields. */
             for (var i = 0; i < list.length; i++) {
-                var ch = list[i];
-                if (Number(ch.tv_archive) === 1) {
-                    arch.push({
-                        stream_id: ch.stream_id,
-                        name: ch.name || 'Unknown',
-                        stream_icon: ch.stream_icon || '',
-                        tv_archive_duration: ch.tv_archive_duration || 0,
-                        category_id: String(ch.category_id == null ? '' : ch.category_id)
-                    });
-                }
+                if (list[i].tv_archive === 1) arch.push(list[i]);
             }
             // A failed/empty refresh must not clobber a good cached list (the
             // fetch helpers return [] on network errors, not just empty data).
@@ -523,23 +516,15 @@
         var durMin = Math.max(1, Math.round((en - s) / 60000));
         var urls = xtreamBuildTimeshiftURLs(cfg, streamId, new Date(s), durMin);
         var title = (chName || '') + ' · ' + (decode(e.title) || '');
-        /* Same one-shot pairing the VOD path uses — see player-vod.js. */
-        var token = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-        /* Through Store: a full storage quota makes room by dropping a cache,
-           rather than failing the write and handing the player the previous
-           play's metadata (which it then rightly rejects, losing the second
-           timeshift URL to fall back on). */
-        Store.setRaw('iptv_play_url', urls[0]);
-        Store.setRaw('iptv_play_title', title);
-        Store.set('iptv_play_meta', {
-            url: urls[0], token: token, urls: urls, type: 'catchup', name: title, icon: chIcon || '',
-            /* The OSD title is "Channel · Programme", which matches nothing
-               on OpenSubtitles. Search for the programme alone. */
-            search_name: decode(e.title) || ''
+        /* The same handover VOD writes (Models). `urls` carries every
+           timeshift endpoint so the player can fall back between them;
+           `search_name` is the programme alone, since "Channel · Programme"
+           matches nothing on OpenSubtitles. */
+        var handover = Models.handover({
+            url: urls[0], urls: urls, type: 'catchup', name: title, icon: chIcon,
+            search_name: decode(e.title)
         });
-        window.location.href = '../pages/player.html?t=' + encodeURIComponent(token) +
-                               '&url=' + encodeURIComponent(urls[0]) +
-                               '&title=' + encodeURIComponent(title);
+        window.location.href = Models.storeHandover(handover, '../pages/player.html');
     }
 
     /* ── D-pad navigation ────────────────────────────────────────────── */

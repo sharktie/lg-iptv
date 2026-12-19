@@ -117,11 +117,15 @@
     </div>
 </div>
 
+<!-- Standard polyfills (core-js, whatwg-fetch, abortcontroller-polyfill),
+     built by tools/build-compat.js. Must be the first script. -->
+<script src="../dist/js/vendor/compat.js"></script>
 <script src="../dist/js/polyfills.js"></script>
 <script src="../dist/js/core/store.js"></script>
 <script src="../dist/js/core/net.js"></script>
 <script src="../dist/js/core/dom.js"></script>
 <script src="../dist/js/core/config.js"></script>
+<script src="../dist/js/data/models.js"></script>
 <script src="../dist/js/data/subtitles.js"></script>
 <script src="../dist/js/opensubtitles.js"></script>
 <script src="../dist/js/data/assrt.js"></script>

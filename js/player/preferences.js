@@ -47,7 +47,7 @@ function _rememberEngine(key, kind) {
         var keys = Object.keys(mem);
         // String keys enumerate in insertion order, so the front is the oldest.
         for (var i = 0; keys.length - i > PLAYER_MEM_MAX; i++) delete mem[keys[i]];
-        localStorage.setItem(PLAYER_MEM_KEY, JSON.stringify(mem));
+        Store.set(PLAYER_MEM_KEY, mem);
     } catch (_) {}
 }
 
@@ -104,9 +104,7 @@ function _recalledTrack(key, what) {
 
 function _rememberTrack(key, what, value) {
     value = String(value === undefined || value === null ? "" : value);
-    try {
-        localStorage.setItem(what === "sub" ? TRACK_SUB_KEY : TRACK_AUDIO_KEY, value);
-    } catch (_) {}
+    Store.setRaw(what === "sub" ? TRACK_SUB_KEY : TRACK_AUDIO_KEY, value);
     if (!key) return;
     try {
         var mem = _trackMemory();
@@ -118,7 +116,7 @@ function _rememberTrack(key, what, value) {
         var keys = Object.keys(mem);
         // String keys enumerate in insertion order, so the front is the oldest.
         for (var i = 0; keys.length - i > TRACK_MEM_MAX; i++) delete mem[keys[i]];
-        localStorage.setItem(TRACK_MEM_KEY, JSON.stringify(mem));
+        Store.set(TRACK_MEM_KEY, mem);
     } catch (_) {}
 }
 
@@ -139,7 +137,7 @@ function _liveEngineHint() {
 
 function _rememberLiveEngine(kind) {
     if (PLAYER_ENGINES.indexOf(kind) === -1) return;
-    try { localStorage.setItem(PLAYER_LIVE_HINT_KEY, kind); } catch (_) {}
+    Store.setRaw(PLAYER_LIVE_HINT_KEY, kind);
 }
 
 // Resolves the stored preference to a `kind`, or "" meaning "use the automatic

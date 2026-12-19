@@ -5,11 +5,15 @@
  * so filtering tens of thousands of titles never blocks the UI thread.
  *
  * Plain ES5 (no fetch/Array.from/includes) so it runs in the worker scope on
- * every webOS version without needing the page's polyfills.                    */
+ * every webOS version without needing the page's polyfills. Index rows and
+ * results are shaped by data/models.js — the same functions the main-thread
+ * fallback in vod/search.js uses — so both return identical items.            */
+importScripts('data/models.js');
+
 (function () {
     'use strict';
 
-    var index = [];      // [{ id, type, name, lc, icon }]
+    var index = [];      // Models.searchRow rows: { id, type, name, lc, icon, ext }
     var ready = false;
 
     function xhrJSON(url, cb) {
@@ -29,19 +33,8 @@
     function addAll(arr, type) {
         if (!arr || !arr.length) return;
         for (var i = 0; i < arr.length; i++) {
-            var m = arr[i];
-            var id = type === 'series' ? m.series_id : m.stream_id;
-            if (id === undefined || id === null) continue;
-            var nm = m.name || m.title || '';
-            index.push({
-                id: id, type: type, name: nm, lc: nm.toLowerCase(),
-                icon: m.stream_icon || m.cover || m.cover_big || m.icon || '',
-                /* The file type is part of a movie's stream URL. A result
-                   without it played as ".mp4" whatever the file really was,
-                   which is why titles that play from the rails failed from
-                   search. Kept in step with buildIndexInto in vod/search.js. */
-                ext: m.container_extension || ''
-            });
+            var row = Models.searchRow(arr[i], type);
+            if (row) index.push(row);
         }
     }
 
@@ -61,9 +54,7 @@
         for (var i = 0; i < index.length && out.length < lim; i++) {
             var it = index[i];
             if (it.lc.indexOf(q) === -1) continue;
-            if (it.type === 'series') out.push({ series_id: it.id, name: it.name, cover: it.icon, __type: 'series' });
-            else                      out.push({ stream_id: it.id, name: it.name, stream_icon: it.icon,
-                                                 container_extension: it.ext, __type: 'movie' });
+            out.push(Models.fromSearchRow(it));
         }
         self.postMessage({ cmd: 'results', reqId: reqId, q: q, items: out, ready: ready });
     }

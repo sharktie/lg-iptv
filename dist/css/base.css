@@ -1,55 +1,43 @@
 /* Generated from assets/base.css by tools/build-css.js — edit the source, not this file. */
-*, *::before, *::after {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-    --accent: #e5001e;
+    --accent:     #e5001e;
     --accent-dim: #b0001a;
-    --gold: #f5c518;
-    --gold-dim: #c9990a;
-    --bg: #0c0c0e;
-    --bg2: #131316;
-    --bg3: #1b1b20;
-    --bg4: #242428;
-    --bg5: #2e2e34;
-    --text: #f0f0f5;
-    --text-dim: #80808c;
+    --gold:       #f5c518;
+    --gold-dim:   #c9990a;
+    --bg:         #0c0c0e;
+    --bg2:        #131316;
+    --bg3:        #1b1b20;
+    --bg4:        #242428;
+    --bg5:        #2e2e34;
+    --text:       #f0f0f5;
+    --text-dim:   #80808c;
     --text-faint: #4a4a56;
-    --sidebar-w: 26.25rem;
-    --pip-w: 38.75rem;
-    --pip-h: 21.8125rem;
-    --logo-w: 5.25rem;
-    --name-w: 16.25rem;
-    --row-h: 6rem;
-    --radius: 0.625rem;
-    --border: 1px solid #22222a;
+    --sidebar-w:  26.25rem;
+    --pip-w:      38.75rem;
+    --pip-h:      21.8125rem;
+    --logo-w:     5.25rem;
+    --name-w:     16.25rem;
+    --row-h:      6rem;
+    --radius:     0.625rem;
+    --border:     1px solid #22222a;
     --focus-ring: 0 0 0 3px var(--accent);
 }
 html {
     font-size: 16px;
 }
 html, body {
-    height: 100%;
-    overflow: hidden;
+    height: 100%; overflow: hidden;
     background: #0c0c0e;
-    background: var(--bg);
-    color: #f0f0f5;
-    color: var(--text);
+    background: var(--bg); color: #f0f0f5; color: var(--text);
     font-family: system-ui, -apple-system, 'LG Display', sans-serif;
 }
 body {
     font-size: 1.375rem;
 }
-*:focus:not(:focus-visible) {
-    outline: none;
-}
-*:focus-visible {
-    outline: 3px solid #e5001e;
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-}
+
+*:focus:not(:focus-visible) { outline: none; }
+*:focus-visible { outline: 3px solid #e5001e; outline: 3px solid var(--accent); outline-offset: 2px; }
 .tv-input-active {
     border-color: #f5c518 !important;
     border-color: var(--gold) !important;
@@ -57,101 +45,36 @@ body {
     outline: none !important;
 }
 .modal-overlay {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    z-index: 700;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 700;
     background: rgba(0,0,0,0.7);
     display: -webkit-flex;
-    display: flex;
-    -webkit-align-items: center;
-    align-items: center;
-    -webkit-justify-content: center;
-    justify-content: center;
+    display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
 }
 .modal-box {
     background: #1b1b20;
-    background: var(--bg3);
-    border: 1px solid #22222a;
-    border: var(--border);
-    border-radius: 0.875rem;
-    padding: 2.125rem 2.25rem;
-    box-shadow: 0 16px 48px rgba(0,0,0,0.7);
-    min-width: 30rem;
-    max-width: 36.25rem;
-    width: 90%;
+    background: var(--bg3); border: 1px solid #22222a; border: var(--border);
+    border-radius: 0.875rem; padding: 2.125rem 2.25rem;
+    box-shadow: 0 16px 48px rgba(0,0,0,0.7); min-width: 30rem; max-width: 36.25rem; width: 90%;
 }
-.modal-heading {
-    font-size: 1.375rem;
-    font-weight: 700;
-    margin-bottom: 1.375rem;
-}
+.modal-heading { font-size: 1.375rem; font-weight: 700; margin-bottom: 1.375rem; }
 .modal-input {
-    width: 100%;
-    padding: 1rem 1.125rem;
+    width: 100%; padding: 1rem 1.125rem;
     background: #242428;
-    background: var(--bg4);
-    border: 1px solid #22222a;
-    border: var(--border);
+    background: var(--bg4); border: 1px solid #22222a; border: var(--border);
     border-radius: 0.625rem;
-    border-radius: var(--radius);
-    color: #f0f0f5;
-    color: var(--text);
-    font-size: 1.25rem;
-    outline: none;
-    margin-bottom: 1.375rem;
+    border-radius: var(--radius); color: #f0f0f5; color: var(--text);
+    font-size: 1.25rem; outline: none; margin-bottom: 1.375rem;
 }
-.modal-input:focus {
-    border-color: #f5c518;
-    border-color: var(--gold);
-}
-.modal-btns {
-    display: -webkit-flex;
-    display: flex;
-    gap: 0.75rem;
-    -webkit-justify-content: flex-end;
-    justify-content: flex-end;
-}
-html.no-flex-gap .modal-btns > * + * {
-    margin-left: 0.75rem;
-}
+.modal-input:focus { border-color: #f5c518; border-color: var(--gold); }
+.modal-btns { display: -webkit-flex; display: flex; gap: 0.75rem; -webkit-justify-content: flex-end; justify-content: flex-end; }
+html.no-flex-gap .modal-btns > * + * { margin-left: 0.75rem; }
 .modal-btn {
-    padding: 1rem 2.125rem;
-    border-radius: 0.625rem;
-    border-radius: var(--radius);
-    font-size: 1.1875rem;
-    font-weight: 600;
-    cursor: pointer;
+    padding: 1rem 2.125rem; border-radius: 0.625rem; border-radius: var(--radius);
+    font-size: 1.1875rem; font-weight: 600; cursor: pointer;
     background: #2e2e34;
-    background: var(--bg5);
-    border: 1px solid #22222a;
-    border: var(--border);
-    color: #80808c;
-    color: var(--text-dim);
+    background: var(--bg5); border: 1px solid #22222a; border: var(--border); color: #80808c; color: var(--text-dim);
 }
-.modal-btn:hover, .modal-btn.tv-focus-visible {
-    background: #242428;
-    background: var(--bg4);
-    color: #f0f0f5;
-    color: var(--text);
-}
-.modal-btn-ok {
-    background: #c9990a;
-    background: var(--gold-dim);
-    border-color: #c9990a;
-    border-color: var(--gold-dim);
-    color: #fff;
-}
-.modal-btn-ok:hover {
-    background: #f5c518;
-    background: var(--gold);
-    border-color: #f5c518;
-    border-color: var(--gold);
-}
-.modal-btn.tv-focus-visible {
-    outline: 3px solid #f5c518 !important;
-    outline: 3px solid var(--gold) !important;
-    outline-offset: 2px !important;
-}
+.modal-btn:hover, .modal-btn.tv-focus-visible { background: #242428; background: var(--bg4); color: #f0f0f5; color: var(--text); }
+.modal-btn-ok       { background: #c9990a; background: var(--gold-dim); border-color: #c9990a; border-color: var(--gold-dim); color: #fff; }
+.modal-btn-ok:hover { background: #f5c518; background: var(--gold); border-color: #f5c518; border-color: var(--gold); }
+.modal-btn.tv-focus-visible { outline: 3px solid #f5c518 !important; outline: 3px solid var(--gold) !important; outline-offset: 2px !important; }

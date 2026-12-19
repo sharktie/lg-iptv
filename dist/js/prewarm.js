@@ -36,20 +36,15 @@
       if (!Array.isArray(channels) || !channels.length) return;
       if (!Array.isArray(categories)) categories = [];
 
-      /* Store the same slimmed shape livetv/channels.js writes. A full
-         channel object carries a dozen fields nothing reads, and 20 000
-         of them do not fit in the platform's storage quota. */
-      var slim = channels.map(function (ch) {
-        return {
-          stream_id: ch.stream_id,
-          name: ch.name,
-          category_id: ch.category_id,
-          stream_icon: ch.stream_icon || '',
-          epg_channel_id: ch.epg_channel_id || ''
-        };
-      });
-      Store.cacheSet(CHANNEL_CACHE_KEY, slim);
-      Store.cacheSet(CAT_CACHE_KEY, categories);
+      /* The same shape livetv/channels.js writes (Models.cachedChannel).
+         A full channel object carries a dozen fields nothing reads, and
+         20 000 of them do not fit in the platform's storage quota. */
+      Store.cacheSet(CHANNEL_CACHE_KEY, channels.map(function (ch) {
+        return Models.cachedChannel(ch);
+      }));
+      Store.cacheSet(CAT_CACHE_KEY, categories.map(function (c) {
+        return Models.category(c);
+      }));
     })['catch'](function () {});
   }
 

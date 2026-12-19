@@ -11,11 +11,7 @@
 /* ── Resume / Continue Watching ──────────────────────────────────── */
 var PROGRESS_KEY = 'vod_progress';
 function loadProgress() {
-  try {
-    return JSON.parse(localStorage.getItem(PROGRESS_KEY)) || {};
-  } catch (e) {
-    return {};
-  }
+  return Store.get(PROGRESS_KEY, {}) || {};
 }
 function continueWatching() {
   var p = loadProgress(),
@@ -36,20 +32,14 @@ function continueWatching() {
 /* ── My List (watchlist) ─────────────────────────────────────────── */
 var WATCHLIST_KEY = 'vod_watchlist';
 function loadWatchlist() {
-  try {
-    return JSON.parse(localStorage.getItem(WATCHLIST_KEY)) || [];
-  } catch (e) {
-    return [];
-  }
+  var w = Store.get(WATCHLIST_KEY, []);
+  return Array.isArray(w) ? w : [];
 }
 function saveWatchlist(w) {
-  try {
-    localStorage.setItem(WATCHLIST_KEY, JSON.stringify(w));
-  } catch (e) {}
+  Store.set(WATCHLIST_KEY, w);
 }
 function wlKey(item) {
-  var t = item.__type || (item.series_id ? 'series' : 'movie');
-  return t + ':' + (t === 'series' ? item.series_id : item.stream_id);
+  return Models.vodKey(item);
 }
 function inWatchlist(item) {
   var k = wlKey(item),
@@ -68,22 +58,14 @@ function toggleWatchlist(item) {
   if (idx >= 0) {
     w.splice(idx, 1);
   } else {
+    /* The same record the rails and search produce (Models), so a title
+       opened from My List has the same fields — the file type in
+       particular, which is part of a movie's stream URL. */
     var t = item.__type || (item.series_id ? 'series' : 'movie');
-    var entry = {
-      key: k,
-      __type: t,
-      name: titleOf(item),
-      ts: Date.now()
-    };
-    if (t === 'series') {
-      entry.series_id = item.series_id;
-      entry.cover = posterOf(item);
-    } else {
-      entry.stream_id = item.stream_id;
-      entry.stream_icon = posterOf(item);
-      /* Part of the stream URL — see playCurrentMovie. */
-      if (item.container_extension) entry.container_extension = item.container_extension;
-    }
+    var entry = t === 'series' ? Models.series(item) : Models.movie(item);
+    entry.key = k;
+    entry.name = titleOf(item);
+    entry.ts = Date.now();
     w.unshift(entry);
   }
   saveWatchlist(w);

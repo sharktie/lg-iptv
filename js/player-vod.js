@@ -111,12 +111,6 @@
     var pillEl = null, pillAction = null, pillTimer = null;
     var autoNextAt = 0;          // timestamp the auto-advance fires, 0 = off
 
-    /* One-shot id pairing a stored metadata blob with the navigation that wrote
-       it. Time plus randomness — it only has to be different from the last one. */
-    function _playToken() {
-        return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    }
-
     /* One navigation per page load — same reasoning as vod/detail.js. This path
        is the more exposed of the two: the auto-advance timer and a manual press
        of Next episode can both fire, and a second call's metadata write lands
@@ -133,34 +127,18 @@
         var nextUrl = Config.episodeUrl(cfg, e.id, e.ext);
         var name = (base.series_name ? base.series_name + ' · ' : '') + e.title;
 
-        var token = _playToken();
-        var payload = {
-            url: nextUrl, token: token,
-            key: 'e:' + e.id, type: 'episode', id: e.id, ext: e.ext,
-            name: name, icon: base.icon || '',
-            series_id: base.series_id || '', season: base.season || '', episode: e.num,
-            resume: 0,
-            subs: (e.subs && e.subs.files) || [],
-            subs_embedded: (e.subs && e.subs.embedded) || [],
-            subs_unknown: (e.subs && e.subs.unknown) || 0,
-            series_name: base.series_name || '',
-            playlist: pl, playlist_index: idx,
-            search_name: base.series_name || '',
-            tmdb_id: base.tmdb_id || '', imdb_id: base.imdb_id || ''
-        };
+        /* The same handover vod/detail.js writes (Models). */
+        var handover = Models.handover({
+            url: nextUrl, key: 'e:' + e.id, type: 'episode', id: e.id, ext: e.ext,
+            name: name, icon: base.icon,
+            series_id: base.series_id, season: base.season, episode: e.num,
+            subs: e.subs,
+            series_name: base.series_name, playlist: pl, playlist_index: idx,
+            search_name: base.series_name, tmdb_id: base.tmdb_id, imdb_id: base.imdb_id
+        });
         /* Set only now that every early return is behind us — a call that bailed
            out above navigated nowhere and must not block a later, valid one. */
         _navigating = true;
-
-        Store.setRaw('iptv_play_url', nextUrl);
-        Store.setRaw('iptv_play_title', name);
-        /* Same reasoning as vod/detail.js: this write has to land, and the
-           playlist is the expendable part if it doesn't. */
-        if (!Store.set('iptv_play_meta', payload)) {
-            payload.playlist = null;
-            payload.playlist_index = -1;
-            Store.set('iptv_play_meta', payload);
-        }
 
         /* Reload rather than swapping the source in place: every bit of setup
            on this page — resume, subtitles, track preferences, engine memory —
@@ -170,9 +148,7 @@
            replace(), not href: BACK goes to history.back(), and with href each
            episode stacked another player entry — so after binge-watching four
            episodes BACK replayed episode three instead of leaving the player. */
-        window.location.replace('player.html?t=' + encodeURIComponent(token) +
-                                '&url=' + encodeURIComponent(nextUrl) +
-                                '&title=' + encodeURIComponent(name));
+        window.location.replace(Models.storeHandover(handover, 'player.html'));
     }
 
     if (typeof Episodes !== 'undefined') {

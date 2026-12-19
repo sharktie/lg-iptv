@@ -12,13 +12,85 @@
  *      is rem, so this scales the whole UI in one shot. Deferring it flashes
  *      the entire interface at the wrong size on every navigation.
  *
- * Plain ES5, no dependencies — this runs ahead of polyfills.js.
+ * Plain ES5, no dependencies — this runs ahead of every polyfill.
  * Replaces the older ui-scale.js; window.UIScale is unchanged.
  */
 (function () {
     'use strict';
 
     var docEl = document.documentElement;
+
+    /* ══════════════════════════════════════════════════════════════════════
+       Error log
+       ══════════════════════════════════════════════════════════════════════
+       A retail TV has no console, so a script that crashes on one model is
+       invisible: the user sees a blank list or a dead button and reports "it
+       doesn't work". Every uncaught error and unhandled promise rejection is
+       recorded here instead — page, message, file:line — and shown in
+       Settings → Diagnostics, which can hand it over as a QR code. Installed
+       first thing on every page, so it sees failures in every script after it.
+
+       Repeats of the same error are counted rather than stored again, and the
+       log keeps the 15 most recent. Stream URLs and API queries carry the
+       account's credentials, so those are masked before anything is stored. */
+    var ERROR_KEY = 'iptv_error_log';
+    var ERROR_MAX = 15;
+
+    function maskSecrets(s) {
+        return String(s === null || s === undefined ? '' : s)
+            .replace(/\/(live|movie|series|timeshift)\/[^\/\s?#]+\/[^\/\s?#]+\//gi, '/$1/***/***/')
+            .replace(/([?&](username|password|api_key|token)=)[^&\s#]*/gi, '$1***');
+    }
+
+    function readErrors() {
+        try {
+            var log = JSON.parse(localStorage.getItem(ERROR_KEY) || '[]');
+            return Object.prototype.toString.call(log) === '[object Array]' ? log : [];
+        } catch (e) { return []; }
+    }
+
+    function recordError(message, source, line, col, stack) {
+        try {
+            var page = (window.location.pathname.split('/').pop() || 'index.html');
+            var file = String(source || '').split('?')[0].split('/').pop();
+            var msg  = maskSecrets(message).slice(0, 300);
+            var at   = file ? file + ':' + (line || 0) + (col ? ':' + col : '') : '';
+            var id   = page + '|' + msg + '|' + at;
+            var log  = readErrors();
+            for (var i = 0; i < log.length; i++) {
+                if (log[i].id === id) {
+                    var seen = log.splice(i, 1)[0];
+                    seen.n = (seen.n || 1) + 1;
+                    seen.ts = Date.now();
+                    log.unshift(seen);
+                    localStorage.setItem(ERROR_KEY, JSON.stringify(log));
+                    return;
+                }
+            }
+            log.unshift({ id: id, ts: Date.now(), page: page, msg: msg, at: at,
+                          stack: maskSecrets(stack).slice(0, 500), n: 1 });
+            localStorage.setItem(ERROR_KEY, JSON.stringify(log.slice(0, ERROR_MAX)));
+        } catch (e) {}
+    }
+
+    window.onerror = function (message, source, line, col, err) {
+        recordError(message, source, line, col, err && err.stack);
+    };
+    if (window.addEventListener) {
+        window.addEventListener('unhandledrejection', function (e) {
+            var r = e && e.reason;
+            var msg = (r && r.message) ? (r.name ? r.name + ': ' : '') + r.message : String(r);
+            recordError('Unhandled promise rejection: ' + msg, '', 0, 0, r && r.stack);
+        });
+    }
+
+    window.ErrorLog = {
+        KEY: ERROR_KEY,
+        list: readErrors,
+        record: recordError,
+        mask: maskSecrets,
+        clear: function () { try { localStorage.removeItem(ERROR_KEY); } catch (e) {} }
+    };
 
     /* ══════════════════════════════════════════════════════════════════════
        Platform capabilities
@@ -213,6 +285,9 @@
 
     function recordTiming() {
         try {
+            /* Feature-detected: webOS 1/2 have no performance.timing, and then
+               simply record nothing. */
+            // eslint-disable-next-line compat/compat
             var t = window.performance && window.performance.timing;
             if (!t || !t.navigationStart) return;
             var ready = t.domContentLoadedEventEnd - t.navigationStart;

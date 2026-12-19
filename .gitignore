@@ -10,3 +10,7 @@ output/
 # Local-only dev cruft (never part of a webOS app)
 .venv/
 .claude/
+
+# Test output
+test-results/
+playwright-report/

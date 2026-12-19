@@ -99,11 +99,15 @@
          order itself is a dependency chain:
            polyfills → core → optional local config → data clients →
            player engine → multiview → d-pad → page script. -->
+    <!-- Standard polyfills (core-js, whatwg-fetch, abortcontroller-polyfill),
+         built by tools/build-compat.js. Must be the first script. -->
+    <script defer src="../dist/js/vendor/compat.js"></script>
     <script defer src="../dist/js/polyfills.js"></script>
     <script defer src="../dist/js/core/store.js"></script>
     <script defer src="../dist/js/core/net.js"></script>
     <script defer src="../dist/js/core/dom.js"></script>
     <script defer src="../dist/js/core/config.js"></script>
+    <script defer src="../dist/js/data/models.js"></script>
     <!-- Optional, gitignored: hardcodes IPTV_CONFIG for development. -->
     <script defer src="../config/config.js"></script>
     <script defer src="../dist/js/data/subtitles.js"></script>

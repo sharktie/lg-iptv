@@ -78,17 +78,20 @@ async function xtreamLogin(cfg) {
     return authProblem ? { authFailed: true, message: authProblem } : null;
 }
 
+/* Both lists are shaped by Models at the boundary, so every screen — Live TV,
+   catch-up, the homepage prewarm — gets the same fields however it asked. */
 async function xtreamGetLiveChannels(cfg) {
     try {
         const data = await Net.json(_xtApi(cfg, 'action=get_live_streams'), { timeout: 20000 });
-        return Array.isArray(data) ? data : (data && data.data) || [];
+        const rows = Array.isArray(data) ? data : (data && data.data) || [];
+        return rows.map(row => Models.channel(row));
     } catch (_) { return []; }
 }
 
 async function xtreamGetCategories(cfg) {
     try {
         const data = await Net.json(_xtApi(cfg, 'action=get_live_categories'));
-        return Array.isArray(data) ? data : [];
+        return Array.isArray(data) ? data.map(row => Models.category(row)) : [];
     } catch (_) { return []; }
 }
 

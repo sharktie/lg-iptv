@@ -46,6 +46,11 @@ var LIVE_STALL_MS = 8000;
 var LIVE_HINT_AFTER_MS = 120000;
 var PLAYBACK_LOG_KEY = "iptv_playback_log";
 
+/* Blob URLs for downloaded subtitles. The WebKit in webOS 1/2 only has them
+   as webkitURL. */
+// eslint-disable-next-line compat/compat
+var _ObjectURL = window.URL || window.webkitURL;
+
 /* Freezes and recoveries, newest first, for Settings → Diagnostics. The GREEN
    overlay shows the current stream's history, but only while it is open — this
    is what lets a "it froze earlier" report be checked after the fact. */
@@ -161,7 +166,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
       this._resetVideo();
       (this._extSubs || []).forEach(function (t) {
         try {
-          URL.revokeObjectURL(t.blobUrl);
+          _ObjectURL.revokeObjectURL(t.blobUrl);
         } catch (_) {}
       });
       this._extSubs = [];
@@ -686,9 +691,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
       // start here next time. Written unconditionally — it costs nothing and
       // means switching the setting to that mode later picks up a choice the
       // user already made, rather than starting from nothing.
-      try {
-        localStorage.setItem(PLAYER_LAST_KEY, picked.kind);
-      } catch (_) {}
+      Store.setRaw(PLAYER_LAST_KEY, picked.kind);
       this._flash("Player: " + picked.label);
       this._msg("Loading…");
       this._resetVideo();
@@ -1278,9 +1281,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
       if (!isFinite(seconds)) seconds = 0;
       seconds = Math.max(-30, Math.min(30, Math.round(seconds * 100) / 100));
       this._subDelay = seconds;
-      try {
-        localStorage.setItem("vod_sub_delay", String(seconds));
-      } catch (_) {}
+      Store.setRaw("vod_sub_delay", String(seconds));
       this._applyCueAdjustments();
       /* The ASS overlay owns its own clock, so the same delay has to be handed
          to it separately — the cue rewriting above only reaches text tracks,
@@ -1309,9 +1310,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
     key: "setSubPosition",
     value: function setSubPosition(step) {
       this._subPos = Math.max(0, Math.min(4, step | 0));
-      try {
-        localStorage.setItem("vod_sub_pos", String(this._subPos));
-      } catch (_) {}
+      Store.setRaw("vod_sub_pos", String(this._subPos));
       this._applyCueAdjustments();
       this._startCueWatch();
       return this._subPos;
@@ -1429,9 +1428,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
         this.video.playbackRate = rate;
       } catch (_) {}
       var applied = this.video.playbackRate || 1;
-      try {
-        localStorage.setItem("vod_speed", String(applied));
-      } catch (_) {}
+      Store.setRaw("vod_speed", String(applied));
       return applied;
     }
   }, {
@@ -1468,9 +1465,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
       var v = this.video;
       v.classList.remove("cue-shadow", "cue-box", "cue-plain");
       v.classList.add("cue-" + style);
-      try {
-        localStorage.setItem("vod_sub_style", style);
-      } catch (_) {}
+      Store.setRaw("vod_sub_style", style);
       return style;
     }
   }, {
@@ -1492,9 +1487,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
       var v = this.video;
       v.classList.remove("cue-white", "cue-yellow", "cue-cyan");
       v.classList.add("cue-" + colour);
-      try {
-        localStorage.setItem("vod_sub_colour", colour);
-      } catch (_) {}
+      Store.setRaw("vod_sub_colour", colour);
       return colour;
     }
   }, {
@@ -1516,9 +1509,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
       v.classList.remove("subs-md", "subs-lg", "subs-xl");
       v.classList.add("subs-" + size);
       this._subSize = size;
-      try {
-        localStorage.setItem("vod_subs_size", size);
-      } catch (_) {}
+      Store.setRaw("vod_subs_size", size);
     }
     // External subtitle files (from the Xtream panel, later OpenSubtitles).
     // Each is fetched once, converted to VTT and kept as a blob so it survives
@@ -1583,7 +1574,7 @@ var IPTVPlayer = /*#__PURE__*/function () {
           var entry = {
             label: label,
             lang: lang,
-            blobUrl: URL.createObjectURL(new Blob([vtt], {
+            blobUrl: _ObjectURL.createObjectURL(new Blob([vtt], {
               type: "text/vtt"
             }))
           };

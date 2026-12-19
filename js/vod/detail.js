@@ -222,20 +222,10 @@ function loadSeries(item) {
 
 /* The season's episodes in a form the PLAYER can use, so "Next episode"
    there needs no API call and works even if the panel is slow or down by
-   the time an episode ends. Kept slim — this rides in localStorage. */
-var PLAYLIST_CAP = 120;
-
+   the time an episode ends. Models.playlist — the player builds the same
+   thing when it has to look a season up itself. */
 function buildPlaylist(eps) {
-    return eps.slice(0, PLAYLIST_CAP).map(function (ep) {
-        var num = ep.episode_num != null ? ep.episode_num : '';
-        return {
-            id:    ep.id,
-            ext:   ep.container_extension || (ep.info && ep.info.container_extension) || 'mp4',
-            num:   num,
-            title: ep.title || ('Episode ' + num),
-            subs:  Subs.fromEpisode(ep, cfg)
-        };
-    });
+    return Models.playlist(eps, function (ep) { return Subs.fromEpisode(ep, cfg); });
 }
 
 function selectSeason(sn) {
@@ -317,57 +307,25 @@ function playItem(meta) {
     _navigating = true;
 
     var url = meta.type === 'episode' ? buildEpisodeUrl(meta.id, meta.ext) : buildMovieUrl(meta.id, meta.ext);
-    var key = (meta.type === 'episode' ? 'e:' : 'm:') + meta.id;
     var subs = meta.subs || EMPTY_SUBS;
 
     Subs.recordDiag(meta.name || '', subs, { source: meta.type });
 
-    /* Pairs this metadata with the navigation below, so the player can accept it
-       without having to compare url strings that took different routes. */
-    var token = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-
-    var payload = {
-        url: url, token: token,
-        key: key, type: meta.type, id: meta.id, ext: meta.ext,
-        name: meta.name || '', icon: meta.icon || '',
-        series_id: meta.series_id || '', season: meta.season || '', episode: meta.episode || '',
-        resume: meta.resume || 0,
-        subs: subs.files || [],
-        subs_embedded: subs.embedded || [],
-        subs_unknown: subs.unknown || 0,
-        /* The rest of the season, so the player can offer Next episode without
-           going back to the panel. Optional — the player refetches it from
-           series_id if it isn't here. */
-        series_name: meta.series_name || '',
-        playlist: meta.playlist || null,
-        playlist_index: (typeof meta.playlist_index === 'number') ? meta.playlist_index : -1,
-        /* Search hints for OpenSubtitles in the player. `search_name` is the
-           title to look up — for an episode that's the SERIES name, not
-           "Series · Episode", which matches nothing. */
-        search_name: meta.search_name || meta.name || '',
-        year: meta.year || '', tmdb_id: meta.tmdb_id || '', imdb_id: meta.imdb_id || ''
-    };
-
-    Store.setRaw('iptv_play_url', url);
-    Store.setRaw('iptv_play_title', meta.name || '');
-
-    /* This write MUST land. The player reads it to know what it is playing, and
-       discards it wholesale if the url inside doesn't match the one it was
-       given — so a rejected write doesn't degrade one feature, it silently
-       costs subtitles, resume position AND the next-episode button, while
-       leaving the previous title's metadata in place to be rejected.
-
-       The playlist is by far the largest part and the only optional one, so a
-       quota failure drops it and retries rather than losing everything. */
-    if (!Store.set('iptv_play_meta', payload)) {
-        payload.playlist = null;
-        payload.playlist_index = -1;
-        Store.set('iptv_play_meta', payload);
-    }
-
-    window.location.href = '../pages/player.html?t=' + encodeURIComponent(token) +
-                           '&url=' + encodeURIComponent(url) +
-                           '&title=' + encodeURIComponent(meta.name || '');
+    /* The handover the player reads — shaped and written by Models so this,
+       Next episode and catch-up all hand over the same fields. It carries a
+       one-shot token pairing it with this navigation; the rest of the season
+       (for Next episode) and `search_name` (the SERIES name for an episode,
+       which is what OpenSubtitles can match) ride along. */
+    var handover = Models.handover({
+        url: url, key: (meta.type === 'episode' ? 'e:' : 'm:') + meta.id,
+        type: meta.type, id: meta.id, ext: meta.ext,
+        name: meta.name, icon: meta.icon,
+        series_id: meta.series_id, season: meta.season, episode: meta.episode,
+        resume: meta.resume, subs: subs,
+        series_name: meta.series_name, playlist: meta.playlist, playlist_index: meta.playlist_index,
+        search_name: meta.search_name, year: meta.year, tmdb_id: meta.tmdb_id, imdb_id: meta.imdb_id
+    });
+    window.location.href = Models.storeHandover(handover, '../pages/player.html');
 }
 
 function playCurrentMovie() {

@@ -223,16 +223,14 @@ window.Assrt = function () {
   }
   function fetchText(url, name, lang) {
     return Net.request(url, {
-      timeout: TIMEOUT,
-      responseType: 'arraybuffer'
+      timeout: TIMEOUT
     }).then(function (res) {
       /* Bytes are what this needs (see decode), but a Response without
          arrayBuffer() must not be fatal — degrade to the decoded
          string instead of throwing "res.arrayBuffer is not a
-         function". Feature-detected rather than assumed because the
-         app's fetch may be the XHR shim in polyfills.js on older
-         firmware, and its capabilities vary with what XHR there
-         supports. */
+         function". Feature-detected rather than assumed: on older
+         firmware fetch is the whatwg-fetch polyfill over XHR, whose
+         capabilities vary with what XHR there supports. */
       if (typeof res.arrayBuffer === 'function') {
         return res.arrayBuffer().then(function (buf) {
           return decode(buf, lang);
@@ -269,6 +267,9 @@ window.Assrt = function () {
      varies by build, and a missing one must degrade rather than throw. */
   function decode(buf, lang) {
     var bytes = new Uint8Array(buf);
+    /* TextDecoder is feature-detected here; where it's missing (webOS 1/2)
+       rawDecode is the fallback, so the uses below are safe. */
+    /* eslint-disable compat/compat */
     if (typeof TextDecoder !== 'function') return rawDecode(bytes);
     try {
       return new TextDecoder('utf-8', {
@@ -302,6 +303,7 @@ window.Assrt = function () {
       return null;
     }
   }
+  /* eslint-enable compat/compat */
 
   /* Proportion of CJK ideographs, sampled from the head — enough to tell a
      mis-decode from a stray accented character without walking a whole film's

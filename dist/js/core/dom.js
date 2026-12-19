@@ -206,6 +206,8 @@ window.Dom = function () {
      the platform object webOSTV.js itself wraps, present on every version. */
   function exitApp() {
     try {
+      // The documented call, if webOSTV.js is ever loaded; guarded, so fine here.
+      // eslint-disable-next-line no-restricted-syntax
       if (typeof webOS !== 'undefined' && webOS.platformBack) {
         webOS.platformBack();
         return;

@@ -9,7 +9,10 @@
 'use strict';
 
 /* ── Lazy image loader ───────────────────────────────────────────── */
-var imgObserver = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+var imgObserver = 'IntersectionObserver' in window
+// Feature-detected on the line above; webOS 3/4 take the fallback path.
+// eslint-disable-next-line compat/compat
+? new IntersectionObserver(function (entries) {
   entries.forEach(function (en) {
     if (en.isIntersecting) {
       var img = en.target;
@@ -34,12 +37,8 @@ function lazyImg(img, src) {
 }
 
 /* ── Card factory ────────────────────────────────────────────────── */
-/* backdrop_path is an ARRAY of URLs on most panels' series entries; used as
-   an image source directly it became "url1,url2" and never loaded. */
 function posterOf(m) {
-  var p = m.stream_icon || m.cover || m.cover_big || m.icon || m.backdrop_path || '';
-  if (Array.isArray(p)) p = p[0] || '';
-  return String(p);
+  return Models.poster(m);
 }
 function titleOf(m) {
   return m.name || m.title || 'Untitled';

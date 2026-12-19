@@ -115,19 +115,9 @@ window.Episodes = (function () {
     /* Build the same slim entries vod/detail.js builds, from a raw episode
        list, so both paths produce identical playlists. */
     function slimEpisodes(list) {
-        var out = [];
-        for (var i = 0; i < list.length && i < 120; i++) {
-            var ep = list[i];
-            var num = ep.episode_num != null ? ep.episode_num : '';
-            out.push({
-                id:    ep.id,
-                ext:   ep.container_extension || (ep.info && ep.info.container_extension) || 'mp4',
-                num:   num,
-                title: ep.title || ('Episode ' + num),
-                subs:  (typeof Subs !== 'undefined') ? Subs.fromEpisode(ep, _cfg()) : { files: [], embedded: [], unknown: 0 }
-            });
-        }
-        return out;
+        var cfg = _cfg();
+        return Models.playlist(list, typeof Subs !== 'undefined'
+            ? function (ep) { return Subs.fromEpisode(ep, cfg); } : null);
     }
 
     function _cfg() {

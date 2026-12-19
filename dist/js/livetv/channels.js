@@ -26,17 +26,11 @@ function loadCatCache() {
 
 // A provider's channel object carries a dozen fields nothing here reads. With
 // 20 000 channels that difference is the whole storage quota, so only what the
-// list and the guide actually use is kept.
+// list and the guide actually use is kept — Models.cachedChannel, the same
+// shape the homepage prewarm writes.
 function _slimChannels(channels, withEpgId) {
   return channels.map(function (ch) {
-    var slim = {
-      stream_id: ch.stream_id,
-      name: ch.name,
-      category_id: ch.category_id,
-      stream_icon: ch.stream_icon || ""
-    };
-    if (withEpgId) slim.epg_channel_id = ch.epg_channel_id || "";
-    return slim;
+    return Models.cachedChannel(ch, withEpgId);
   });
 }
 function saveChannelCache(channels, categories) {

@@ -172,7 +172,11 @@ function _bootUI(categories, playlistEpgUrl) {
     }
     renderFavSectionList();
     updateSidebarActive();
-    applyFilters();
+    // Immediately, not on the usual 80ms debounce: the focus ring below goes
+    // on the first row, which has to exist by then. Debounced, the ring found
+    // an empty list and was never drawn, and OK pressed in that window did
+    // nothing.
+    applyFilters(true);
 
     tvRowIndex = 0;
     setTVZone("channel-list");

@@ -8,7 +8,53 @@ concurrency:
 permissions:
   contents: write
 jobs:
+  # Everything must pass before anything is released to TVs. A failure here
+  # stops the release job below, so a broken build never reaches users.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Babel, the polyfill bundle and the stylesheets — the tests run against
+      # this fresh build, exactly what gets packaged.
+      - name: Build
+        run: npm run build
+
+      # Fails on any browser API or CSS feature the oldest TVs lack
+      # (eslint.config.mjs, stylelint.config.mjs).
+      - name: Compatibility lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      # Google Chrome, not Playwright's Chromium: only Chrome decodes H.264/AAC.
+      - name: Install Chrome
+        run: command -v google-chrome >/dev/null || npx playwright install --with-deps chrome
+
+      - name: End-to-end tests
+        run: npm run test:e2e
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 14
+
   release:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,14 +86,14 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm ci
 
-      # Run Babel to transpile js/ (including js/core, js/data, js/livetv)
-      # into dist/js, preserving the directory layout the pages reference.
-      - name: Build with Babel
+      # Babel (dist/js), the polyfill bundle (dist/js/vendor) and the
+      # stylesheets (dist/css) — the same build the test job checked.
+      - name: Build
         run: npm run build
 
       # Install ares-cli and package the IPK

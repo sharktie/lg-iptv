@@ -552,9 +552,7 @@
     }
   }
   function saveRaw(key, val) {
-    try {
-      localStorage.setItem(key, val);
-    } catch (e) {}
+    Store.setRaw(key, val);
   }
   function refreshLastUsedHint() {
     var hint = document.getElementById('player-last-hint');
@@ -899,6 +897,11 @@
     var P = typeof Platform !== 'undefined' ? Platform : null;
     list.appendChild(diagRow('App version', _localVer ? 'v' + _localVer : '—'));
     list.appendChild(diagRow('Platform', P ? P.describe() : 'unknown', P && P.isWebOS ? 'Running on webOS' : 'Not a webOS browser'));
+
+    /* Script errors caught on any screen (assets/boot.js). First, because
+       when something "doesn't work" this is usually the whole answer. */
+    var errors = typeof ErrorLog !== 'undefined' ? ErrorLog.list() : [];
+    list.appendChild(errors.length ? diagBlock('Errors', errors.map(errorLine).join('\n'), 'Newest first — "Send a problem report" below passes these on') : diagRow('Errors', 'None', 'No script errors recorded on any screen'));
     if (dev.modelName || dev.firmwareVersion) {
       list.appendChild(diagRow('Device', (dev.modelName || '?') + (dev.firmwareVersion ? '  ·  ' + dev.firmwareVersion : '')));
     }
@@ -991,11 +994,144 @@
     list.appendChild(diagRow('Storage used', Math.round(storageBytes() / 1024) + ' KB'));
     rebuildFocusables();
   }
+  function shortTime(ts) {
+    var d = new Date(ts);
+    function p(n) {
+      return (n < 10 ? '0' : '') + n;
+    }
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function errorLine(e) {
+    return shortTime(e.ts) + '  ' + e.page + '  ' + e.msg + (e.at ? '  @ ' + e.at : '') + (e.n > 1 ? '  ×' + e.n : '');
+  }
+
+  /* ── Problem report ───────────────────────────────────────────────────────
+     Everything a bug report needs, as plain text in a QR code: the user
+     scans it with their phone, copies the text and pastes it into the
+     support Discord. No server is involved, nothing leaves the TV unless
+     they choose to send it, and it works on every webOS version. Credentials
+     never appear: no server URLs are included, and the error text has
+     already had stream paths and API queries masked (assets/boot.js). Kept
+     short — a QR code holds ~2 KB and grows hard to scan well before that. */
+  var REPORT_MAX = 1500;
+  function buildReport() {
+    var P = typeof Platform !== 'undefined' ? Platform : null;
+    var dev = deviceInfo();
+    var out = [];
+    out.push('LG-IPTV problem report ' + (_localVer ? 'v' + _localVer : '') + '  ' + new Date().toISOString().slice(0, 16));
+    out.push('Platform: ' + (P ? P.describe() : '?') + (P && P.flexGap === false ? ', no flex gap' : '') + (P && P.pipCompatActive ? ', PiP compat' : ''));
+    if (dev.modelName || dev.firmwareVersion) out.push('Device: ' + (dev.modelName || '?') + ' ' + (dev.firmwareVersion || ''));
+    out.push('Screen: ' + window.innerWidth + 'x' + window.innerHeight + ', scale ' + Math.round((typeof UIScale !== 'undefined' ? UIScale.get() : 1) * 100) + '%');
+    out.push('Source: ' + Config.sourceType() + ', ' + profiles.length + ' profile(s)' + ', player ' + loadRaw(PLAYER_PREF_KEY, 'auto') + (loadRaw('iptv_live_engine_hint', '') ? ', live on ' + loadRaw('iptv_live_engine_hint', '') : ''));
+    out.push('Storage: ' + Math.round(storageBytes() / 1024) + ' KB');
+    var errors = typeof ErrorLog !== 'undefined' ? ErrorLog.list() : [];
+    out.push('Errors: ' + (errors.length ? '' : 'none'));
+    errors.slice(0, 6).forEach(function (e) {
+      out.push('- ' + errorLine(e));
+    });
+    var plog = load('iptv_playback_log', null) || [];
+    if (plog.length) {
+      out.push('Playback:');
+      plog.slice(0, 4).forEach(function (e) {
+        out.push('- ' + shortTime(e.ts) + '  ' + e.text);
+      });
+    }
+    var unhandled = load('iptv_unhandled_keys', null);
+    if (unhandled && unhandled.length) out.push('Unhandled keys: ' + unhandled.join(', '));
+    var sd = load('iptv_subs_diag', null);
+    if (sd) out.push('Last subtitles: reported ' + (sd.reported || 0) + ', files ' + (sd.files || 0) + ', loaded ' + (sd.loaded || 0) + (sd.failed ? ', failed ' + sd.failed : ''));
+    out.push('UA: ' + (navigator.userAgent || ''));
+    var text = typeof ErrorLog !== 'undefined' ? ErrorLog.mask(out.join('\n')) : out.join('\n');
+    return text.length > REPORT_MAX ? text.slice(0, REPORT_MAX - 1) + '…' : text;
+  }
+  var _reportEl = null;
+  function showReport() {
+    closeReport();
+    var text = buildReport();
+    var box = document.createElement('div');
+    box.className = 'modal-box';
+    box.id = 'report-box';
+    var qrWrap = document.createElement('div');
+    qrWrap.id = 'report-qr';
+    try {
+      /* UTF-8, not the library's default Latin-1: error text and the
+         ×/· separators are not all ASCII. */
+      if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF-8']) {
+        qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+      }
+      var qr = qrcode(0, 'L');
+      qr.addData(text);
+      qr.make();
+      var img = document.createElement('img');
+      img.alt = 'Problem report QR code';
+      img.src = qr.createDataURL(4, 8);
+      qrWrap.appendChild(img);
+    } catch (e) {
+      qrWrap.textContent = 'The report is too long for a QR code on this TV — photograph the text instead.';
+    }
+    var side = document.createElement('div');
+    side.id = 'report-side';
+    var h = document.createElement('div');
+    h.className = 'modal-heading';
+    h.textContent = 'Problem report';
+    var how = document.createElement('p');
+    how.id = 'report-how';
+    how.textContent = 'Scan with your phone, copy the text it shows, and paste it into the support ' + 'channel on Discord. It contains no passwords or server addresses.';
+    var pre = document.createElement('pre');
+    pre.id = 'report-text';
+    pre.textContent = text;
+    var hint = document.createElement('p');
+    hint.id = 'report-keys';
+    hint.textContent = 'OK or BACK to close  ·  ▲ ▼ to scroll';
+    side.appendChild(h);
+    side.appendChild(how);
+    side.appendChild(pre);
+    side.appendChild(hint);
+    box.appendChild(qrWrap);
+    box.appendChild(side);
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.id = 'report-overlay';
+    overlay.appendChild(box);
+    overlay.addEventListener('click', function (e) {
+      if (e.target === overlay) closeReport();
+    });
+    document.body.appendChild(overlay);
+    _reportEl = overlay;
+  }
+  function closeReport() {
+    if (_reportEl && _reportEl.parentNode) _reportEl.parentNode.removeChild(_reportEl);
+    _reportEl = null;
+  }
+
+  /* While the report is up it owns the remote: OK/BACK close it, UP/DOWN
+     scroll the text. Returns true when the key was used. */
+  function reportKey(kc) {
+    if (!_reportEl) return false;
+    if (kc === KEY.BACK || kc === KEY.ENTER) {
+      closeReport();
+      applyFocus(focusIndex);
+      return true;
+    }
+    var pre = document.getElementById('report-text');
+    if (pre && (kc === KEY.UP || kc === KEY.DOWN)) pre.scrollTop += (kc === KEY.DOWN ? 1 : -1) * 60;
+    return true;
+  }
   (function wireDiagnostics() {
     var btn = document.getElementById('diag-refresh-btn');
     if (btn) btn.addEventListener('click', function () {
       renderDiagnostics();
       setStatus('diag-status', 'Refreshed.', 'ok', 2500);
+    });
+    var rep = document.getElementById('diag-report-btn');
+    if (rep) rep.addEventListener('click', showReport);
+    var clr = document.getElementById('diag-clear-btn');
+    if (clr) clr.addEventListener('click', function () {
+      if (typeof ErrorLog !== 'undefined') ErrorLog.clear();
+      Store.remove('iptv_playback_log');
+      Store.remove('iptv_unhandled_keys');
+      renderDiagnostics();
+      setStatus('diag-status', 'Logs cleared.', 'ok', 2500);
     });
   })();
 
@@ -1736,6 +1872,11 @@
   }
   window.addEventListener('keydown', function (e) {
     var kc = Dom.keyCode(e); // also maps remotes that send only a named key
+    if (reportKey(kc)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (isInputFocused()) {
       var isArrow = kc === KEY.UP || kc === KEY.DOWN || kc === KEY.LEFT || kc === KEY.RIGHT;
       if (isArrow) {

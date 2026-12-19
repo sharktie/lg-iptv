@@ -12,7 +12,10 @@
 /* Recycling observer: loads rails near the viewport and UNLOADS rails that
    scroll far away (clears their cards + images but keeps the row height) so
    the DOM/memory stay bounded no matter how many categories exist. */
-var railObserver = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+var railObserver = 'IntersectionObserver' in window
+// Feature-detected on the line above; webOS 3/4 take the fallback path.
+// eslint-disable-next-line compat/compat
+? new IntersectionObserver(function (entries) {
   entries.forEach(function (en) {
     if (en.isIntersecting) ensureRailLoaded(en.target);else unloadRail(en.target);
   });
@@ -89,7 +92,7 @@ function fillRail(rail) {
     sk.className = 'vod-card vod-skeleton';
     track.appendChild(sk);
   }
-  fetchCachedList(ck, url).then(function (data) {
+  fetchCachedList(ck, url, type === 'series' ? Models.series : Models.movie).then(function (data) {
     track.innerHTML = '';
     var items = Array.isArray(data) ? data : [];
     if (!items.length) {
@@ -199,7 +202,7 @@ function loadType(type) {
   showStatus('Loading…', true);
   var action = type === 'series' ? 'get_series_categories' : 'get_vod_categories';
   var ck = (type === 'series' ? 'vod_cats_series_' : 'vod_cats_movie_') + Config.scope(cfg);
-  fetchCached(ck, apiUrl('action=' + action)).then(function (data) {
+  fetchCachedList(ck, apiUrl('action=' + action), Models.category).then(function (data) {
     cats[type] = Array.isArray(data) ? data : [];
     renderRails();
   }).catch(function () {

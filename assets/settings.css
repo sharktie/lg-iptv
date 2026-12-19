@@ -854,3 +854,27 @@
     box-shadow: 0 0 0 3px rgba(229,0,30,0.5);
     outline: none;
 }
+
+/* ── Problem report (Diagnostics → Send a problem report) ────────────────────
+   A QR code holding the report as plain text, with the same text beside it so
+   the user can see exactly what they are sending. */
+#report-overlay .modal-box {
+    display: flex; align-items: flex-start; gap: 2rem;
+    max-width: 75rem; width: 92%;
+}
+#report-qr {
+    flex-shrink: 0; width: 28rem;
+    padding: 0.75rem; border-radius: 0.75rem; background: #fff;
+    color: #111; font-size: 1rem; text-align: center;
+}
+#report-qr img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+#report-side { flex: 1; min-width: 0; }
+#report-how { color: var(--text-dim); font-size: 1rem; line-height: 1.5; margin-bottom: 1rem; }
+#report-text {
+    max-height: 22rem; overflow-y: auto;
+    background: var(--bg2); border: var(--border); border-radius: 0.625rem;
+    padding: 0.875rem 1rem; margin: 0;
+    color: var(--text); font: 0.8125rem/1.5 monospace;
+    white-space: pre-wrap; word-break: break-word;
+}
+#report-keys { color: var(--text-faint); font-size: 0.875rem; margin-top: 0.875rem; }

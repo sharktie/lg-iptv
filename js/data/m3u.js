@@ -42,15 +42,19 @@ function m3uLoadCache(url) {
     Store.remove(M3U_CACHE_LEGACY);
     const hit = Store.cacheGet(_m3uCacheKey(url), M3U_TTL_MS);
     if (!hit || !Array.isArray(hit.channels) || !hit.channels.length) return null;
-    hit.channels.forEach(ch => { ch._source = "m3u"; });
-    return { channels: hit.channels, categories: hit.categories || [], epgUrl: hit.epgUrl || "" };
+    return {
+        channels:   hit.channels.map(ch => Models.channel(ch, "m3u")),
+        categories: (hit.categories || []).map(c => Models.category(c)),
+        epgUrl:     hit.epgUrl || ""
+    };
 }
 
 function m3uSaveCache(url, parsed) {
-    const channels = parsed.channels.map(ch => ({
-        stream_id: ch.stream_id, name: ch.name, stream_icon: ch.stream_icon,
-        epg_channel_id: ch.epg_channel_id, category_id: ch.category_id, stream_url: ch.stream_url
-    }));
+    const channels = parsed.channels.map(ch => {
+        const c = Models.channel(ch, "m3u");
+        delete c._source;
+        return c;
+    });
     Store.cacheSet(_m3uCacheKey(url), { channels, categories: parsed.categories, epgUrl: parsed.epgUrl || "" });
 }
 
@@ -125,17 +129,15 @@ function m3uParse(text) {
             if (!catSet.has(group)) catSet.set(group, String(catSet.size + 1));
             const categoryId = catSet.get(group);
 
-            channels.push({
+            // M3U channels carry their URL directly, so xtreamBuildLiveURL is skipped.
+            channels.push(Models.channel({
                 stream_id:      streamId++,
                 name,
                 stream_icon:    logo,
                 epg_channel_id: tvgId,
                 category_id:    categoryId,
-                // M3U channels carry their URL directly — stored here so
-                // xtreamBuildLiveURL can be skipped
-                stream_url:     line,
-                _source:        "m3u",
-            });
+                stream_url:     line
+            }, "m3u"));
 
             extinf = null;
             extgrp = "";
@@ -143,7 +145,7 @@ function m3uParse(text) {
     }
 
     const categories = [];
-    catSet.forEach((id, name) => { categories.push({ category_id: id, category_name: name }); });
+    catSet.forEach((id, name) => { categories.push(Models.category({ category_id: id, category_name: name })); });
 
     return { channels, categories, epgUrl };
 }

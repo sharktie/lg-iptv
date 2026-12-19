@@ -391,7 +391,11 @@
                         needing a developer console — it answers what the app can and can't do here.
                     </p>
                     <div id="diag-list"></div>
-                    <button class="settings-btn settings-btn-secondary" id="diag-refresh-btn">Refresh</button>
+                    <div class="field-row">
+                        <button class="settings-btn settings-btn-primary" id="diag-report-btn">Send a problem report</button>
+                        <button class="settings-btn settings-btn-secondary" id="diag-refresh-btn">Refresh</button>
+                        <button class="settings-btn settings-btn-secondary" id="diag-clear-btn">Clear logs</button>
+                    </div>
                     <div id="diag-status" class="settings-status"></div>
                 </div>
 
@@ -415,6 +419,9 @@
     </div><!-- /settings-modal -->
 </div><!-- /settings-page -->
 
+<!-- Standard polyfills (core-js, whatwg-fetch, abortcontroller-polyfill),
+     built by tools/build-compat.js. Must be the first script. -->
+<script src="../dist/js/vendor/compat.js"></script>
 <script src="../dist/js/polyfills.js"></script>
 <script src="../dist/js/core/store.js"></script>
 <script src="../dist/js/core/net.js"></script>

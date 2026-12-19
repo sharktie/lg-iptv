@@ -18,8 +18,8 @@
  *     OpenSubtitles ever refuses the app's origin the errors surface verbatim in
  *     the player menu rather than failing silently.
  *
- * ES5-friendly (Babel target Chrome 38): no fetch options beyond what
- * polyfills.js guarantees, no template literals in the shipped output.
+ * ES5-friendly (Babel target Chrome 38): no fetch options beyond what the
+ * whatwg-fetch polyfill supports, no template literals in the shipped output.
  */
 window.OpenSubtitles = function () {
   'use strict';
@@ -41,9 +41,7 @@ window.OpenSubtitles = function () {
     }
   }
   function set(key, val) {
-    try {
-      localStorage.setItem(key, val);
-    } catch (e) {}
+    Store.setRaw(key, val);
   }
   function apiKey() {
     return get(KEY_API_KEY);
