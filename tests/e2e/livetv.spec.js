@@ -117,3 +117,53 @@ test('the channel list is cached for the next visit', async ({ page }) => {
     await expect(page.locator('#status')).toHaveText(/120 channels/);
     expect(await page.evaluate(() => !!Store.cacheGet('iptv_ch_v2', 3600000))).toBe(true);
 });
+
+/* Home's prefetch (js/prewarm.js), or a launch just before, has only now
+   downloaded the list: opening Live TV doesn't download it again. */
+test('a channel list cached minutes ago is not downloaded again', async ({ page }) => {
+    await openLiveTv(page);                                     // downloads and caches the list
+    await resetPanel(page);
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await page.waitForTimeout(1500);
+    expect((await panelStats(page)).liveLists).toBe(0);
+});
+
+/* An older list is refreshed in the background, and nearly always comes back
+   the same. Then only the cache's age restarts: the list isn't serialised and
+   saved again (or drawn again). */
+test('an older cached list is refreshed, and kept as it is when nothing changed', async ({ page }) => {
+    await openLiveTv(page);
+    const before = await page.evaluate(() => {
+        const e = JSON.parse(localStorage.getItem('iptv_ch_v2'));
+        e.ts -= 20 * 60e3;                                       // 20 minutes old
+        localStorage.setItem('iptv_ch_v2', JSON.stringify(e));
+        return localStorage.getItem('iptv_ch_v2');
+    });
+    await resetPanel(page);
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await expect.poll(async () => (await panelStats(page)).liveLists).toBe(1);
+    await expect.poll(() => page.evaluate(() => Date.now() - JSON.parse(localStorage.getItem('iptv_ch_v2')).ts)).toBeLessThan(60e3);
+    const after = await page.evaluate(() => localStorage.getItem('iptv_ch_v2'));
+    const data = str => str.replace(/^\{"ts":\d+,/, '');
+    expect(data(after)).toBe(data(before));
+});
+
+test('an M3U playlist cached minutes ago is not downloaded again', async ({ page }) => {
+    await openLiveTv(page, m3uProfile());                       // downloads and caches the playlist
+    await resetPanel(page);
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#status')).toHaveText(/^\d+ channels$/);
+    await page.waitForTimeout(1500);
+    expect((await panelStats(page)).playlists).toBe(0);
+
+    await page.evaluate(() => {                                 // 20 minutes on: refreshed in the background
+        const k = Object.keys(localStorage).filter(x => x.indexOf('iptv_m3u_v2:') === 0)[0];
+        const e = JSON.parse(localStorage.getItem(k));
+        e.ts -= 20 * 60e3;
+        localStorage.setItem(k, JSON.stringify(e));
+    });
+    await page.goto('/pages/livetv.html');
+    await expect.poll(async () => (await panelStats(page)).playlists).toBe(1);
+});

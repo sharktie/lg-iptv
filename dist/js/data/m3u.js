@@ -51,7 +51,8 @@ function _m3uCacheKey(url) {
    put back on the way out. */
 function m3uLoadCache(url) {
   Store.remove(M3U_CACHE_LEGACY);
-  var hit = Store.cacheGet(_m3uCacheKey(url), M3U_TTL_MS);
+  var entry = Store.cacheEntry(_m3uCacheKey(url), M3U_TTL_MS);
+  var hit = entry && entry.data;
   if (!hit || !Array.isArray(hit.channels) || !hit.channels.length) return null;
   return {
     channels: hit.channels.map(function (ch) {
@@ -60,7 +61,8 @@ function m3uLoadCache(url) {
     categories: (hit.categories || []).map(function (c) {
       return Models.category(c);
     }),
-    epgUrl: hit.epgUrl || ""
+    epgUrl: hit.epgUrl || "",
+    ts: entry.ts // when it was downloaded
   };
 }
 function m3uSaveCache(url, parsed) {

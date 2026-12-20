@@ -16,6 +16,8 @@
     var CAT_CACHE_KEY     = 'iptv_cat_v2';
     var CACHE_TTL_MS      = 4 * 60 * 60 * 1000;   // 4 hours — matches livetv/channels.js
 
+    var pending = null;   // the download under way, if any
+
     function run() {
         if (Config.sourceType() !== 'xtream') return;
         /* Already warm — cacheGet returns null once past the TTL. Reading it
@@ -26,7 +28,7 @@
         var cfg = Config.resolve();
         if (!cfg || cfg.type === 'm3u' || !cfg.server_url) return;
 
-        Promise.all([
+        pending = Promise.all([
             Net.json(Config.apiUrl(cfg, 'action=get_live_streams'),    { timeout: 20000 }),
             Net.json(Config.apiUrl(cfg, 'action=get_live_categories'), { timeout: 20000 })
         ]).then(function (results) {
@@ -40,7 +42,7 @@
                20 000 of them do not fit in the platform's storage quota. */
             Store.cacheSet(CHANNEL_CACHE_KEY, channels.map(function (ch) { return Models.cachedChannel(ch); }));
             Store.cacheSet(CAT_CACHE_KEY, categories.map(function (c) { return Models.category(c); }));
-        })['catch'](function () {});
+        })['catch'](function () {}).then(function () { pending = null; });
     }
 
     /* Delayed so the homepage paints and the update check finishes first — a
@@ -49,6 +51,14 @@
        yesterday's caches are still holding, so the refresh below has room. */
     setTimeout(function () {
         try { Store.sweep(); } catch (e) {}
+        /* Home is a screen of the single page (js/shell.js), and may have been
+           left meanwhile. The screen opened loads what it needs itself — Live
+           TV its channel list — so downloading it here too would only compete. */
+        if (window.Nav && Nav.current() !== 'home') return;
         run();
     }, 4000);
+
+    /* Live TV, opened while this download is under way, waits for it rather
+       than fetch the same list a second time (js/app.js). */
+    window.Prewarm = { pending: function () { return pending; } };
 }());

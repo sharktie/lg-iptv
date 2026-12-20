@@ -3,7 +3,7 @@
    is visible and takes keys; the player and Settings are still pages. */
 'use strict';
 
-const { test, expect, seed, withProfile, xtreamProfile, press, KEY, expectPlaying, resetPanel } = require('./helpers');
+const { test, expect, seed, withProfile, xtreamProfile, press, KEY, expectPlaying, resetPanel, panelStats } = require('./helpers');
 
 /* Home, with a marker that only survives while this stays one document. */
 async function home(page) {
@@ -182,4 +182,43 @@ test('with Screens set to "load each time", Home opens Live TV as a page', async
     await expect(page.locator('#status')).toHaveText(/\d+ channels/);
     await press(page, KEY.BACK);
     await page.waitForURL(/\/index\.html$/);
+});
+
+/* Home stays loaded under Live TV, and its prefetch of the channel list
+   (js/prewarm.js, 4 s after Home appears) used to download the list a second
+   time beside Live TV's own download. Held responses make both overlaps
+   happen at any speed. */
+async function holdChannelList(page, ms) {
+    const state = { requests: 0, release: null };
+    const held = new Promise(r => { state.release = r; });
+    if (ms) setTimeout(() => state.release(), ms);
+    await page.route(/action=get_live_streams/, async route => {
+        if (++state.requests === 1) await held;
+        await route.continue();
+    });
+    return state;
+}
+
+test('Live TV opened while Home is prefetching the channel list waits for that download', async ({ page }) => {
+    await home(page);
+    const list = await holdChannelList(page);
+    await expect.poll(() => list.requests, { timeout: 10000 }).toBe(1);   // the prefetch's, held
+    await press(page, KEY.ENTER);
+    await expect(page.locator('#status')).toHaveText('Loading channels…');
+    await page.waitForTimeout(800);
+    expect(list.requests).toBe(1);
+    list.release();
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await expect(page.locator('.tl-row').first()).toBeVisible();
+    expect((await panelStats(page)).liveLists).toBe(1);
+});
+
+test("Live TV opened before Home's prefetch starts: the prefetch stays away", async ({ page }) => {
+    await home(page);
+    const list = await holdChannelList(page, 5500);   // Live TV's own download outlasts the prefetch's 4 s
+    await press(page, KEY.ENTER);
+    await expect(page.locator('#status')).toHaveText('120 channels', { timeout: 15000 });
+    await page.waitForTimeout(1000);
+    expect(list.requests).toBe(1);
+    expect((await panelStats(page)).liveLists).toBe(1);
 });

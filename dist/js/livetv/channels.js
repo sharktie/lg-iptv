@@ -17,9 +17,12 @@
 var CHANNEL_CACHE_KEY = "iptv_ch_v2";
 var CAT_CACHE_KEY = "iptv_cat_v2";
 var CACHE_TTL_MS = 4 * 60 * 60 * 1000;
+/* A cached list this young isn't refreshed when Live TV opens: Home's prefetch
+   (js/prewarm.js), or a launch just before, has only now downloaded it. */
+var CHANNELS_FRESH_MS = 10 * 60 * 1000;
 function loadChannelCache() {
-  return Store.cacheGet(CHANNEL_CACHE_KEY, CACHE_TTL_MS);
-}
+  return Store.cacheEntry(CHANNEL_CACHE_KEY, CACHE_TTL_MS);
+} // { ts, data } or null
 function loadCatCache() {
   return Store.cacheGet(CAT_CACHE_KEY, CACHE_TTL_MS);
 }

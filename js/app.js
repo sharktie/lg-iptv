@@ -56,6 +56,14 @@ async function _initAppM3U(setStatus) {
         allChannels = cached.channels;
         setStatus(`${allChannels.length} channels (cached)`);
         _bootUI(cached.categories, cached.epgUrl);
+        /* Downloaded minutes ago, by a launch just before or — with Screens
+           set to "load each time" — the last visit to this page. A playlist is
+           often several MB, and downloading and parsing it again now competes
+           with the user's first key presses. */
+        if (Date.now() - cached.ts < CHANNELS_FRESH_MS) {
+            setStatus(`${allChannels.length} channels`);
+            return;
+        }
         // Refresh in background. An empty or failed refresh keeps the cached
         // list on screen rather than wiping it — same rule as Xtream below.
         m3uFetchPlaylist(url).then(parsed => {
@@ -92,7 +100,13 @@ async function _initAppXtream(setStatus) {
         return;
     }
 
-    const cachedCh  = loadChannelCache();
+    /* Home's prefetch (js/prewarm.js) may be downloading this very list right
+       now — Home is still loaded, on the single page: wait for it. */
+    const prefetch = window.Prewarm && Prewarm.pending();
+    if (prefetch) { setStatus("Loading channels…"); await prefetch; }
+
+    const cached    = loadChannelCache();
+    const cachedCh  = cached && cached.data;
     const cachedCat = loadCatCache();
     let categories  = cachedCat || [];
 
@@ -100,6 +114,15 @@ async function _initAppXtream(setStatus) {
         allChannels = cachedCh;
         setStatus(`${allChannels.length} channels (cached)`);
         _bootUI(categories);
+
+        /* Downloaded minutes ago — by Home's prefetch (js/prewarm.js), which
+           runs when the cache has expired, or by a launch just before. A
+           refresh now would fetch the same list again, on the main thread
+           right as the user starts using the screen. */
+        if (Date.now() - cached.ts < CHANNELS_FRESH_MS) {
+            setStatus(`${allChannels.length} channels`);
+            return;
+        }
 
         /* Background refresh. Both guards on `.length` are load-bearing:
            xtreamGet* swallow their errors and return [], so a failed refresh
@@ -110,8 +133,13 @@ async function _initAppXtream(setStatus) {
            launch happened to succeed. */
         xtreamGetLiveChannels(cfg).then(fresh => {
             if (!fresh.length) return;
+            setStatus(`${fresh.length} channels`);
+            /* Nearly always the list already on screen. Then it only needs its
+               age reset: saving it again serialised the whole list, and
+               drawing it again rebuilt the rows — 300 ms of main thread on a
+               5000-channel panel with the CPU at TV speed. */
+            if (Models.sameChannels(allChannels, fresh)) { Store.cacheTouch(CHANNEL_CACHE_KEY); return; }
             allChannels = fresh;
-            setStatus(`${allChannels.length} channels`);
             saveChannelCache(fresh, categories);
             if (xmltvCache && xmltvCache.programmes) mergeXMLTVIntoEpgCache();
             _keepScrollOnApply = true;   // a refresh must not throw the user back to row 1

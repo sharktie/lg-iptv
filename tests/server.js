@@ -37,7 +37,10 @@ const b64 = s => Buffer.from(s, 'utf8').toString('base64');
 const extOf = id => (id % 2 ? 'mkv' : 'mp4');
 
 let stats;
-function resetStats() { stats = { epg: 0, vodLists: 0, nativeLive: 0, scriptLive: 0, logins: 0 }; }
+function resetStats() {
+    stats = { epg: 0, vodLists: 0, liveLists: 0, playlists: 0, nativeLive: 0, scriptLive: 0, logins: 0,
+              ipkServed: [], ipkMissing: [] };
+}
 resetStats();
 const T0 = Date.now();
 
@@ -150,7 +153,7 @@ function panel(req, res) {
         if (!a) { stats.logins++; return json({ user_info: { auth: 1, status: 'Active', username: USER }, server_info: {} }); }
         switch (a) {
             case 'get_live_categories':   return json(liveCats);
-            case 'get_live_streams':      return json(channels);
+            case 'get_live_streams':      stats.liveLists++; return json(channels);
             case 'get_short_epg':         stats.epg++; return json({ epg_listings: shortEpg(+q.stream_id) });
             case 'get_simple_data_table': return json({ epg_listings: shortEpg(+q.stream_id) });
             case 'get_vod_categories':    return json(vodCats);
@@ -164,7 +167,7 @@ function panel(req, res) {
         }
     }
     if (u.pathname === '/epg.xml') return send('application/xml', xmltv());
-    if (u.pathname === '/playlist.m3u') return send('audio/x-mpegurl', m3u());
+    if (u.pathname === '/playlist.m3u') { stats.playlists++; return send('audio/x-mpegurl', m3u()); }
 
     let m;
     if ((m = /^\/live\/[^/]+\/[^/]+\/(\d+)\.m3u8$/.exec(u.pathname))) {
@@ -204,9 +207,29 @@ function serveFile(req, res, file) {
     fs.createReadStream(file).pipe(res);
 }
 
+/* The app as the .ipk holds it, at /__ipk/: only the files
+   tools/package-files.js packages. What the app asks for there is recorded,
+   in /__stats, so tests/e2e/package.spec.js can tell a file the package left
+   out from one the app never needed. */
+const IPK = '/__ipk/';
+function packaged(p) {
+    const rel = p.slice(IPK.length);
+    const ok = require('../tools/package-files.js').list(ROOT).indexOf(rel) >= 0;
+    const seen = ok ? stats.ipkServed : stats.ipkMissing;
+    if (seen.indexOf(rel) < 0) seen.push(rel);
+    return ok ? '/' + rel : null;
+}
+
 function app(req, res) {
     let p = decodeURIComponent(url.parse(req.url).pathname);
     if (p === '/') p = '/index.html';
+    if (p.startsWith(IPK)) {
+        p = packaged(p);
+        if (!p) {
+            res.statusCode = 404;
+            return res.end('not in the package');
+        }
+    }
     const file = path.join(ROOT, p);
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
         res.statusCode = 404;

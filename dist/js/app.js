@@ -99,12 +99,23 @@ function _initAppM3U2() {
           url = m3uCfg.playlist_url;
           cached = m3uLoadCache(url);
           if (!cached) {
-            _context2.n = 4;
+            _context2.n = 5;
             break;
           }
           allChannels = cached.channels;
           setStatus("".concat(allChannels.length, " channels (cached)"));
           _bootUI(cached.categories, cached.epgUrl);
+          /* Downloaded minutes ago, by a launch just before or — with Screens
+             set to "load each time" — the last visit to this page. A playlist is
+             often several MB, and downloading and parsing it again now competes
+             with the user's first key presses. */
+          if (!(Date.now() - cached.ts < CHANNELS_FRESH_MS)) {
+            _context2.n = 4;
+            break;
+          }
+          setStatus("".concat(allChannels.length, " channels"));
+          return _context2.a(2);
+        case 4:
           // Refresh in background. An empty or failed refresh keeps the cached
           // list on screen rather than wiping it — same rule as Xtream below.
           m3uFetchPlaylist(url).then(function (parsed) {
@@ -117,34 +128,34 @@ function _initAppM3U2() {
             applyFilters();
           }).catch(function () {});
           return _context2.a(2);
-        case 4:
-          _context2.p = 4;
-          setStatus("Loading playlist…");
-          _context2.n = 5;
-          return m3uGetChannelsAndCategories(m3uCfg);
         case 5:
+          _context2.p = 5;
+          setStatus("Loading playlist…");
+          _context2.n = 6;
+          return m3uGetChannelsAndCategories(m3uCfg);
+        case 6:
           parsed = _context2.v;
           if (parsed.channels.length) {
-            _context2.n = 6;
+            _context2.n = 7;
             break;
           }
           setStatus("ERR: 0 channels in playlist", true);
           return _context2.a(2);
-        case 6:
+        case 7:
           allChannels = parsed.channels;
           setStatus("".concat(allChannels.length, " channels"));
           m3uSaveCache(url, parsed);
           _bootUI(parsed.categories, parsed.epgUrl);
-          _context2.n = 8;
+          _context2.n = 9;
           break;
-        case 7:
-          _context2.p = 7;
+        case 8:
+          _context2.p = 8;
           _t2 = _context2.v;
           setStatus("ERR: " + _t2.message, true);
-        case 8:
+        case 9:
           return _context2.a(2);
       }
-    }, _callee2, null, [[4, 7], [0, 2]]);
+    }, _callee2, null, [[5, 8], [0, 2]]);
   }));
   return _initAppM3U2.apply(this, arguments);
 }
@@ -154,7 +165,7 @@ function _initAppXtream(_x2) {
 function _initAppXtream2() {
   _initAppXtream2 = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee3(setStatus) {
     var _cfg;
-    var cachedCh, cachedCat, categories, login, _yield$Promise$all, _yield$Promise$all2, channels, cats, _t3, _t4, _t5;
+    var prefetch, cached, cachedCh, cachedCat, categories, login, _yield$Promise$all, _yield$Promise$all2, channels, cats, _t3, _t4, _t5;
     return _regenerator().w(function (_context3) {
       while (1) switch (_context3.p = _context3.n) {
         case 0:
@@ -182,17 +193,40 @@ function _initAppXtream2() {
           }, 1800);
           return _context3.a(2);
         case 5:
-          cachedCh = loadChannelCache();
+          /* Home's prefetch (js/prewarm.js) may be downloading this very list right
+             now — Home is still loaded, on the single page: wait for it. */
+          prefetch = window.Prewarm && Prewarm.pending();
+          if (!prefetch) {
+            _context3.n = 6;
+            break;
+          }
+          setStatus("Loading channels…");
+          _context3.n = 6;
+          return prefetch;
+        case 6:
+          cached = loadChannelCache();
+          cachedCh = cached && cached.data;
           cachedCat = loadCatCache();
           categories = cachedCat || [];
           if (!cachedCh) {
-            _context3.n = 6;
+            _context3.n = 8;
             break;
           }
           allChannels = cachedCh;
           setStatus("".concat(allChannels.length, " channels (cached)"));
           _bootUI(categories);
 
+          /* Downloaded minutes ago — by Home's prefetch (js/prewarm.js), which
+             runs when the cache has expired, or by a launch just before. A
+             refresh now would fetch the same list again, on the main thread
+             right as the user starts using the screen. */
+          if (!(Date.now() - cached.ts < CHANNELS_FRESH_MS)) {
+            _context3.n = 7;
+            break;
+          }
+          setStatus("".concat(allChannels.length, " channels"));
+          return _context3.a(2);
+        case 7:
           /* Background refresh. Both guards on `.length` are load-bearing:
              xtreamGet* swallow their errors and return [], so a failed refresh
              arrives as an empty array rather than a rejection. Without the guard
@@ -202,8 +236,16 @@ function _initAppXtream2() {
              launch happened to succeed. */
           xtreamGetLiveChannels(cfg).then(function (fresh) {
             if (!fresh.length) return;
+            setStatus("".concat(fresh.length, " channels"));
+            /* Nearly always the list already on screen. Then it only needs its
+               age reset: saving it again serialised the whole list, and
+               drawing it again rebuilt the rows — 300 ms of main thread on a
+               5000-channel panel with the CPU at TV speed. */
+            if (Models.sameChannels(allChannels, fresh)) {
+              Store.cacheTouch(CHANNEL_CACHE_KEY);
+              return;
+            }
             allChannels = fresh;
-            setStatus("".concat(allChannels.length, " channels"));
             saveChannelCache(fresh, categories);
             if (xmltvCache && xmltvCache.programmes) mergeXMLTVIntoEpgCache();
             _keepScrollOnApply = true; // a refresh must not throw the user back to row 1
@@ -228,68 +270,68 @@ function _initAppXtream2() {
             if (tvFocusZone === "sidebar-cats") tvFocusSidebarItem(tvSidebarIndex);
           }).catch(function () {});
           return _context3.a(2);
-        case 6:
-          setStatus("Logging in…");
-          _context3.p = 7;
-          _context3.n = 8;
-          return xtreamLogin(cfg);
         case 8:
+          setStatus("Logging in…");
+          _context3.p = 9;
+          _context3.n = 10;
+          return xtreamLogin(cfg);
+        case 10:
           login = _context3.v;
           if (!(login && login.authFailed)) {
-            _context3.n = 9;
+            _context3.n = 11;
             break;
           }
           setStatus("ERR: " + login.message, true);
           return _context3.a(2);
-        case 9:
+        case 11:
           if (login) {
-            _context3.n = 10;
+            _context3.n = 12;
             break;
           }
           setStatus("ERR: Could not reach any server for this profile", true);
           return _context3.a(2);
-        case 10:
+        case 12:
           // Update cfg with the resolved server_url (the URL that actually worked)
           cfg = login.cfg;
-          _context3.n = 12;
+          _context3.n = 14;
           break;
-        case 11:
-          _context3.p = 11;
+        case 13:
+          _context3.p = 13;
           _t4 = _context3.v;
           setStatus("ERR: " + _t4.message, true);
           return _context3.a(2);
-        case 12:
-          _context3.p = 12;
+        case 14:
+          _context3.p = 14;
           setStatus("Fetching channels…");
-          _context3.n = 13;
+          _context3.n = 15;
           return Promise.all([xtreamGetLiveChannels(cfg), xtreamGetCategories(cfg)]);
-        case 13:
+        case 15:
           _yield$Promise$all = _context3.v;
           _yield$Promise$all2 = _slicedToArray(_yield$Promise$all, 2);
           channels = _yield$Promise$all2[0];
           cats = _yield$Promise$all2[1];
           if (channels.length) {
-            _context3.n = 14;
+            _context3.n = 16;
             break;
           }
           setStatus("ERR: 0 channels returned", true);
           return _context3.a(2);
-        case 14:
+        case 16:
           allChannels = channels;
           categories = cats;
           setStatus("".concat(allChannels.length, " channels"));
           saveChannelCache(channels, categories);
           _bootUI(categories);
-          _context3.n = 16;
+          _context3.n = 18;
           break;
-        case 15:
-          _context3.p = 15;
+        case 17:
+          _context3.p = 17;
           _t5 = _context3.v;
           setStatus("ERR: " + _t5.message, true);
-        case 16:
+        case 18:
           return _context3.a(2);
       }
-    }, _callee3, null, [[12, 15], [7, 11], [1, 3]]);
+    }, _callee3, null, [[14, 17], [9, 13], [1, 3]]);
   }));
   return _initAppXtream2.apply(this, arguments);
 }

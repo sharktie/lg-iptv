@@ -40,12 +40,14 @@ function _m3uCacheKey(url) { return M3U_CACHE_PREFIX + Config.hash(String(url ||
    put back on the way out. */
 function m3uLoadCache(url) {
     Store.remove(M3U_CACHE_LEGACY);
-    const hit = Store.cacheGet(_m3uCacheKey(url), M3U_TTL_MS);
+    const entry = Store.cacheEntry(_m3uCacheKey(url), M3U_TTL_MS);
+    const hit = entry && entry.data;
     if (!hit || !Array.isArray(hit.channels) || !hit.channels.length) return null;
     return {
         channels:   hit.channels.map(ch => Models.channel(ch, "m3u")),
         categories: (hit.categories || []).map(c => Models.category(c)),
-        epgUrl:     hit.epgUrl || ""
+        epgUrl:     hit.epgUrl || "",
+        ts:         entry.ts                    // when it was downloaded
     };
 }
 

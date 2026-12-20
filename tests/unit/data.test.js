@@ -93,3 +93,26 @@ test('Models: the play handover is complete and survives a full store', () => {
     assert.equal(stored.token, h.token);
     assert.equal(stored.playlist, null, 'the playlist is dropped rather than losing the handover');
 });
+
+test('Models: a refreshed channel list is recognised when it is the cached one again', () => {
+    const { Models } = app();
+    const raw = [
+        { stream_id: 1, name: 'One', category_id: 2, stream_icon: 'http://i/1.png', epg_channel_id: 'one.uk', tv_archive: 1, added: '1' },
+        { stream_id: 2, name: 'Two', category_id: '2', stream_icon: '', epg_channel_id: '' }
+    ];
+    const fresh = raw.map(r => Models.channel(r));
+    const cached = JSON.parse(JSON.stringify(raw.map(r => Models.cachedChannel(r))));   // as read back from storage
+    assert.equal(Models.sameChannels(cached, fresh), true, 'fields the cache drops do not count');
+
+    const noEpg = JSON.parse(JSON.stringify(raw.map(r => Models.cachedChannel(r, false))));
+    assert.equal(Models.sameChannels(noEpg, raw.map(r => Models.channel(Object.assign({}, r, { epg_channel_id: 'x' })))), true,
+                 'nor does the XMLTV id when the cache had no room for it');
+
+    for (const change of [{ name: 'One HD' }, { stream_icon: 'http://i/1b.png' }, { category_id: 3 }, { stream_id: 9 }, { epg_channel_id: 'one2.uk' }]) {
+        const changed = raw.map((r, i) => Models.channel(i === 0 ? Object.assign({}, r, change) : r));
+        assert.equal(Models.sameChannels(cached, changed), false, JSON.stringify(change));
+    }
+    assert.equal(Models.sameChannels(cached, fresh.slice().reverse()), false, 'order is the numbering');
+    assert.equal(Models.sameChannels(cached, fresh.slice(1)), false);
+    assert.equal(Models.sameChannels(null, fresh), false);
+});

@@ -106,10 +106,14 @@ jobs:
           sed -i "s|rimraf = require('rimraf'),|rimraf = (p, cb) => require('rimraf').rimraf(p).then(() => cb(), cb),|" "$PACKAGE_JS"
           echo "Patched: $(grep 'rimraf =' $PACKAGE_JS | head -1)"
 
-      # .packageignore excludes node_modules/, .babelrc etc.
+      # Only what the app loads goes into the package, listed in
+      # tools/package-files.js. ares-package has no ignore file: given the
+      # checkout it copied all of it — node_modules, .git, the tests — and
+      # every TV downloaded 30 MB per update for an app of about 1 MB.
       - name: Package IPK
         run: |
-          ares-package --no-minify . --outdir ./output
+          node tools/package-files.js output/app
+          ares-package --no-minify output/app --outdir ./output
 
       # Compute SHA256 and generate manifest.json
       - name: Generate manifest.json

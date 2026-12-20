@@ -186,14 +186,20 @@ window.Store = function () {
      for hours, EPG for half an hour. */
   var DEFAULT_TTL = 5 * 60 * 60 * 1000; // 5h
 
-  function cacheGet(key, ttl) {
+  /* The whole entry, { ts, data }: for a caller that wants the data's age
+     too, without parsing a large entry twice (cacheAge would). */
+  function cacheEntry(key, ttl) {
     var entry = get(key, null);
     if (!entry || typeof entry.ts !== 'number') return null;
     if (Date.now() - entry.ts > (ttl || DEFAULT_TTL)) {
       remove(key);
       return null;
     }
-    return entry.data;
+    return entry;
+  }
+  function cacheGet(key, ttl) {
+    var entry = cacheEntry(key, ttl);
+    return entry ? entry.data : null;
   }
   function cacheSet(key, data) {
     return set(key, {
@@ -201,6 +207,16 @@ window.Store = function () {
       data: data
     });
   }
+  /* Restarts an entry's age without serialising its data again — for a
+     cache that a refresh has just found to be current. cacheSet writes
+     {"ts":…,"data":…}, so only the number at the front changes. */
+  function cacheTouch(key) {
+    var raw = getRaw(key, '');
+    var head = /^\{"ts":\d+,/.exec(raw.slice(0, 32));
+    if (!head) return false;
+    return write(key, '{"ts":' + Date.now() + ',' + raw.slice(head[0].length));
+  }
+
   /* Age of a cache entry in ms, or -1 when there isn't one. Used by the
      diagnostics panel, which wants to report staleness without evicting. */
   function cacheAge(key) {
@@ -253,6 +269,8 @@ window.Store = function () {
     cacheGet: cacheGet,
     cacheSet: cacheSet,
     cacheAge: cacheAge,
+    cacheEntry: cacheEntry,
+    cacheTouch: cacheTouch,
     DEFAULT_TTL: DEFAULT_TTL,
     keys: keys,
     bytesUsed: bytesUsed,

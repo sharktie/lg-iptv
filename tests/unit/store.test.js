@@ -56,3 +56,24 @@ test('cacheGet honours the TTL', () => {
     s.localStorage.setItem('iptv_cat_v2', entry(1000, 1));
     assert.equal(s.Store.cacheGet('iptv_cat_v2', 5 * 60e3), 'x');
 });
+
+test('cacheEntry gives the data with its age; cacheTouch restarts the age and leaves the data', () => {
+    const s = store(1e6);
+    s.localStorage.setItem('iptv_ch_v2', entry(30 * 60e3, 50, 'c'));
+    const e = s.Store.cacheEntry('iptv_ch_v2', 4 * 3600e3);
+    assert.ok(Date.now() - e.ts >= 30 * 60e3);
+    assert.equal(e.data, 'c'.repeat(50));
+    assert.equal(s.Store.cacheTouch('iptv_ch_v2'), true);
+    const after = JSON.parse(s.localStorage.getItem('iptv_ch_v2'));
+    assert.ok(Date.now() - after.ts < 5000, 'age restarted');
+    assert.equal(after.data, 'c'.repeat(50), 'data as it was');
+    assert.equal(s.Store.cacheEntry('iptv_ch_v2', 1000).data, 'c'.repeat(50), 'and young again');
+});
+
+test('cacheTouch leaves anything it does not recognise as a cache entry alone', () => {
+    const s = store(1e6);
+    assert.equal(s.Store.cacheTouch('iptv_ch_v2'), false);
+    s.localStorage.setItem('iptv_ch_v2', '{"data":[1],"ts":5}');
+    assert.equal(s.Store.cacheTouch('iptv_ch_v2'), false);
+    assert.equal(s.localStorage.getItem('iptv_ch_v2'), '{"data":[1],"ts":5}');
+});

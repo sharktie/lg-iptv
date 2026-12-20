@@ -58,6 +58,25 @@
         return ch;
     }
 
+    /* Whether a fresh channel list is the cached one again: the same fields
+       the cache keeps, in the same order. Live TV refreshes its list in the
+       background after showing the cached copy, and when nothing changed —
+       nearly always — it needn't save the list or draw it again. The XMLTV
+       id counts only where the cache kept it (cachedChannel). */
+    var CACHED_FIELDS = ['stream_id', 'name', 'category_id', 'stream_icon', 'epg_channel_id'];
+    function sameChannels(cached, fresh) {
+        if (!cached || !fresh || cached.length !== fresh.length) return false;
+        for (var i = 0; i < fresh.length; i++) {
+            var a = cached[i], b = fresh[i];
+            if (!a || !b) return false;
+            for (var k = 0; k < CACHED_FIELDS.length; k++) {
+                var f = CACHED_FIELDS[k];
+                if (f in a && a[f] !== b[f]) return false;
+            }
+        }
+        return true;
+    }
+
     /* Live, movie and series categories all share this shape. */
     function category(raw) {
         raw = raw || {};
@@ -196,7 +215,7 @@
     }
 
     G.Models = {
-        channel: channel, cachedChannel: cachedChannel, category: category,
+        channel: channel, cachedChannel: cachedChannel, sameChannels: sameChannels, category: category,
         movie: movie, series: series, vodKey: vodKey, poster: poster,
         searchRow: searchRow, fromSearchRow: fromSearchRow,
         episode: episode, playlist: playlist, PLAYLIST_CAP: PLAYLIST_CAP,
