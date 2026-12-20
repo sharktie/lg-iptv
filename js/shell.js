@@ -25,6 +25,7 @@ var Shell = (function () {
     var specs = {};       // name → what screen-<name>.js defined
     var ran = {};         // script → true once this page has run it or queued it
     var styles = {};      // href → <link>
+    var queries = {};     // name → the address it was last opened with (the player's title)
     var current = 'home';
 
     function now() { return Date.now(); }
@@ -111,6 +112,8 @@ var Shell = (function () {
     /* ── Screens ───────────────────────────────────────────────────────────── */
 
     function setHash(name) {
+        /* Not the player: reloaded mid-film, the app opens where it was played from. */
+        if (name === 'player') return;
         try {
             history.replaceState(null, '', name === 'home' ? location.pathname + location.search : '#' + name);
         } catch (e) { /* the hash is only for coming back from the player */ }
@@ -134,21 +137,26 @@ var Shell = (function () {
         s.nodes.forEach(function (n) { n.classList.remove('screen-off'); });
     }
 
-    function record(name, again, since) {
+    /* "#vod" the first time a screen opens, "#vod again" coming back to it,
+       "#livetv loaded behind Home" the first time a screen loaded early is
+       shown. */
+    function record(name, label, since) {
         nextFrame(function () {
             var all = Store.get(TIMING_KEY, null) || {};
-            all['#' + name + (again ? ' again' : '')] = { ready: now() - since, full: null, ts: now() };
+            all['#' + name + (label ? ' ' + label : '')] = { ready: now() - since, full: null, ts: now() };
             Store.set(TIMING_KEY, all);
         });
     }
 
     /* Something this screen needs didn't load: open its own page instead. */
     function fallback(name) {
-        if (current === name) location.href = Nav.SCREENS[name];
+        if (current === name) location.href = Nav.SCREENS[name] + (queries[name] || '');
     }
 
+    /* `since`: when the user asked for the screen, or 0 for one loaded behind
+       the screen in front (preload). */
     function open(name, since) {
-        var s = screens[name] = { name: name, nodes: [], css: [], body: '', ready: false };
+        var s = screens[name] = { name: name, nodes: [], css: [], body: '', ready: false, since: since };
         runScripts([ 'screen-' + name ], function (ok) {
             var spec = specs[name];
             if (!ok || !spec) { delete screens[name]; delete ran['screen-' + name]; fallback(name); return; }
@@ -157,7 +165,11 @@ var Shell = (function () {
             addStyles(spec.css);
             var box = document.createElement('div'), anchor = null;
             box.innerHTML = spec.html;
-            for (var n = document.body.firstChild; n; n = n.nextSibling) if (isScript(n)) { anchor = n; break; }
+            /* After the screens opened before it, ahead of index.html's scripts —
+               or, for the player (spec.last), after everything: it repeats Live
+               TV's #pip-wrap, #player and #player-msg, and Live TV's code looks
+               those up in the document, so Live TV's own must come first. */
+            if (!spec.last) for (var n = document.body.firstChild; n; n = n.nextSibling) if (isScript(n)) { anchor = n; break; }
             var nodes = [];
             while (box.firstChild) {
                 var node = box.firstChild;
@@ -170,27 +182,55 @@ var Shell = (function () {
             runScripts(spec.scripts, function (ok2) {
                 if (!ok2) { fallback(name); return; }
                 s.ready = true;
-                if (current === name) record(name, false, since);
+                if (current === name && s.since) record(name, '', s.since);
             });
         });
     }
 
-    function show(name) {
-        if (name === current || !Nav.SCREENS[name]) return;
+    /* opts.query: the address the screen is opened with — the player's title. */
+    function show(name, opts) {
+        var query = opts && opts.query;
+        if (!Nav.SCREENS[name]) return;
+        if (name === current) {
+            /* The player asked for another title — Next episode: it starts the
+               way it would on a new page, from its leave and enter. */
+            if (query && screens[name] && screens[name].ready) {
+                queries[name] = query;
+                Nav.run('leave', name);
+                Nav.run('enter', name);
+            }
+            return;
+        }
         /* The key that switched screens belonged to the screen that was in
            front: no other listener gets it — or OK on Home's Live TV tile
            would go on to be OK on the channel Live TV has focused. */
         if (key) { key.stopImmediatePropagation(); key = null; }
-        var since = now();
+        var since = now(), from = current;
         hide(screens[current]);
         current = name;
+        if (query !== undefined) queries[name] = query;
+        Nav.markShown(name);
         setHash(name);
         var s = screens[name];
-        if (!s) { enableStyles([]); open(name, since); return; }
+        if (!s) { enableStyles([]); open(name, since); screens[name].from = from; return; }
+        s.from = from;
         reveal(s);
-        if (!s.ready) return;   // still loading: its code starts when it arrives
+        if (!s.ready) { s.since = since; s.early = false; return; }   // still loading: its code starts when it arrives
         Nav.run('enter', name);
-        record(name, true, since);
+        record(name, s.early ? 'loaded behind Home' : 'again', since);
+        s.early = false;
+    }
+
+    /* Loads screen `name` behind the one in front, so that opening it later
+       only has to show it (js/prewarm.js does this for Live TV while Home is
+       idle). Its code starts hidden, as for a screen left before its code
+       arrived: its list measured again when first shown, and nothing
+       downloaded until then (Nav.whenShown). */
+    function preload(name) {
+        if (screens[name] || !Nav.SCREENS[name] || name === current) return false;
+        open(name, 0);
+        screens[name].early = true;
+        return true;
     }
 
     /* Index.html itself: Home, with its own stylesheet (data-screen="home"). */
@@ -211,22 +251,37 @@ var Shell = (function () {
        and handles BACK while a screen is still loading: nothing of it can take
        the key yet, so go home rather than leave the remote dead until it
        arrives. */
-    var key = null;
+    var key = null, lastInput = now();
+    function touched() { lastInput = now(); }
+    window.addEventListener('mousemove', touched, true);    // the Magic Remote's pointer
+    window.addEventListener('mousedown', touched, true);
     window.addEventListener('keydown', function (e) {
         key = e;
+        lastInput = now();
         setTimeout(function () { if (key === e) key = null; }, 0);
         var s = screens[current];
-        if (s && !s.ready && Dom.isBack(e)) { e.preventDefault(); show('home'); }
+        if (s && !s.ready && Dom.isBack(e)) { e.preventDefault(); show(s.from || 'home'); }
     }, true);
 
-    Nav.setHost({ current: function () { return current; }, show: show });
+    Nav.setHost({
+        current: function () { return current; },
+        show: show,
+        /* The player's BACK: the screen it was opened from. */
+        back: function () { var s = screens[current]; show((s && s.from) || 'home'); },
+        query: function (name) { return queries[name] || ''; }
+    });
 
     /* Back from the player lands on index.html#vod and the like. */
     var start = (location.hash || '').slice(1);
-    if (start && start !== 'home' && Nav.SCREENS[start]) show(start);
+    if (start && start !== 'home' && start !== 'player' && Nav.SCREENS[start]) show(start);
 
     return {
         /* Called by dist/bundles/screen-<name>.js. */
-        define: function (name, spec) { specs[name] = spec; }
+        define: function (name, spec) { specs[name] = spec; },
+        preload: preload,
+        /* Whether screen `name` is loaded, or loading. */
+        loaded: function (name) { return !!screens[name]; },
+        /* ms since the last key press or pointer movement. */
+        idleFor: function () { return now() - lastInput; }
     };
 }());

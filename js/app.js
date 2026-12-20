@@ -49,35 +49,20 @@ async function _initAppM3U(setStatus) {
     try { m3uCfg = await m3uLoadConfig(); }
     catch (err) { setStatus("ERR: " + err.message, true); return; }
 
-    // Try disk cache first
+    /* A saved playlist is shown straight away, however old (up to the week
+       Store keeps lists), and refreshed behind it once Live TV is in front. */
     const url    = m3uCfg.playlist_url;
     const cached = m3uLoadCache(url);
     if (cached) {
         allChannels = cached.channels;
-        setStatus(`${allChannels.length} channels (cached)`);
+        const fresh = Date.now() - cached.ts < CHANNELS_FRESH_MS;
+        setStatus(`${allChannels.length} channels${fresh ? "" : " (cached)"}`);
         _bootUI(cached.categories, cached.epgUrl);
-        /* Downloaded minutes ago, by a launch just before or — with Screens
-           set to "load each time" — the last visit to this page. A playlist is
-           often several MB, and downloading and parsing it again now competes
-           with the user's first key presses. */
-        if (Date.now() - cached.ts < CHANNELS_FRESH_MS) {
-            setStatus(`${allChannels.length} channels`);
-            return;
-        }
-        // Refresh in background. An empty or failed refresh keeps the cached
-        // list on screen rather than wiping it — same rule as Xtream below.
-        m3uFetchPlaylist(url).then(parsed => {
-            if (!parsed.channels.length) return;
-            allChannels = parsed.channels;
-            setStatus(`${allChannels.length} channels`);
-            m3uSaveCache(url, parsed);
-            renderCategories(parsed.categories);
-            updateSidebarActive();
-            applyFilters();
-        }).catch(() => {});
+        if (!fresh) Nav.whenShown("livetv", () => _refreshPlaylist(setStatus, url, cached.ts));
         return;
     }
 
+    await _untilShown();
     try {
         setStatus("Loading playlist…");
         const parsed = await m3uGetChannelsAndCategories(m3uCfg);
@@ -88,6 +73,34 @@ async function _initAppM3U(setStatus) {
         _bootUI(parsed.categories, parsed.epgUrl);
     } catch (err) { setStatus("ERR: " + err.message, true); }
 }
+
+/* Behind a saved playlist. Not one downloaded minutes ago — by a launch just
+   before or, with Screens set to "load each time", the last visit to this
+   page: a playlist is often several MB, and downloading and parsing it again
+   competes with the user's first key presses. An empty or failed refresh
+   keeps the saved list on screen. */
+function _refreshPlaylist(setStatus, url, savedAt) {
+    m3uFetchPlaylist(url).then(parsed => {
+        if (!parsed.channels.length) return;
+        allChannels = parsed.channels;
+        setStatus(`${allChannels.length} channels`);
+        m3uSaveCache(url, parsed);
+        renderCategories(parsed.categories);
+        updateSidebarActive();
+        _keepScrollOnApply = true;   // a refresh must not throw the user back to row 1
+        applyFilters();
+    }).catch(() => {
+        if (Date.now() - savedAt > CACHE_TTL_MS) {
+            setStatus(`${allChannels.length} channels (saved) — couldn't refresh the playlist`, true);
+        }
+    });
+}
+
+/* Until Live TV is in front: nothing is downloaded for a screen loaded in
+   the background from Home (js/shell.js) that the user hasn't opened yet. */
+function _untilShown() { return new Promise(resolve => Nav.whenShown("livetv", resolve)); }
+
+let _liveCategories = [];
 
 async function _initAppXtream(setStatus) {
     setStatus("Loading config…");
@@ -100,67 +113,26 @@ async function _initAppXtream(setStatus) {
         return;
     }
 
-    /* Home's prefetch (js/prewarm.js) may be downloading this very list right
-       now — Home is still loaded, on the single page: wait for it. */
-    const prefetch = window.Prewarm && Prewarm.pending();
-    if (prefetch) { setStatus("Loading channels…"); await prefetch; }
-
-    const cached    = loadChannelCache();
-    const cachedCh  = cached && cached.data;
-    const cachedCat = loadCatCache();
-    let categories  = cachedCat || [];
-
-    if (cachedCh) {
-        allChannels = cachedCh;
-        setStatus(`${allChannels.length} channels (cached)`);
-        _bootUI(categories);
-
-        /* Downloaded minutes ago — by Home's prefetch (js/prewarm.js), which
-           runs when the cache has expired, or by a launch just before. A
-           refresh now would fetch the same list again, on the main thread
-           right as the user starts using the screen. */
-        if (Date.now() - cached.ts < CHANNELS_FRESH_MS) {
-            setStatus(`${allChannels.length} channels`);
-            return;
-        }
-
-        /* Background refresh. Both guards on `.length` are load-bearing:
-           xtreamGet* swallow their errors and return [], so a failed refresh
-           arrives as an empty array rather than a rejection. Without the guard
-           the category list was wiped from the screen AND written back to the
-           cache as empty on every launch where the panel was briefly
-           unreachable — leaving the sidebar with no categories until a later
-           launch happened to succeed. */
-        xtreamGetLiveChannels(cfg).then(fresh => {
-            if (!fresh.length) return;
-            setStatus(`${fresh.length} channels`);
-            /* Nearly always the list already on screen. Then it only needs its
-               age reset: saving it again serialised the whole list, and
-               drawing it again rebuilt the rows — 300 ms of main thread on a
-               5000-channel panel with the CPU at TV speed. */
-            if (Models.sameChannels(allChannels, fresh)) { Store.cacheTouch(CHANNEL_CACHE_KEY); return; }
-            allChannels = fresh;
-            saveChannelCache(fresh, categories);
-            if (xmltvCache && xmltvCache.programmes) mergeXMLTVIntoEpgCache();
-            _keepScrollOnApply = true;   // a refresh must not throw the user back to row 1
-            applyFilters();
-        }).catch(() => {});
-        xtreamGetCategories(cfg).then(freshCat => {
-            if (!freshCat.length) return;
-            const sig = list => list.map(c => c.category_id + ":" + c.category_name).join("|");
-            const changed = sig(freshCat) !== sig(categories);
-            categories = freshCat;
-            /* Only the category list is new here, so only it is written. This
-               used to re-save the entire channel list as well — serialising
-               several MB a second time on every launch for nothing. */
-            Store.cacheSet(CAT_CACHE_KEY, freshCat);
-            if (!changed) return;      // identical: leave the sidebar (and the focus ring in it) alone
-            renderCategories(freshCat);
-            updateSidebarActive();
-            if (tvFocusZone === "sidebar-cats") tvFocusSidebarItem(tvSidebarIndex);
-        }).catch(() => {});
+    /* A saved list is shown straight away, however old (up to the week Store
+       keeps lists), and refreshed behind it once Live TV is in front — not
+       while it loads in the background from Home. */
+    const cached = loadChannelCache();
+    _liveCategories = loadCatCache() || [];
+    if (cached) {
+        _bootFromSaved(setStatus, cached);
+        Nav.whenShown("livetv", () => _refreshChannels(setStatus, cached.ts));
         return;
     }
+
+    /* Nothing saved. Once Live TV is in front — it may be loading behind Home
+       — Home's prefetch (js/prewarm.js) may have saved the list meanwhile, or
+       be downloading it right now: wait for that rather than download it
+       twice. */
+    await _untilShown();
+    const prefetch = window.Prewarm && Prewarm.pending();
+    if (prefetch) { setStatus("Loading channels…"); await prefetch; }
+    const got = loadChannelCache();
+    if (got) { _liveCategories = loadCatCache() || []; _bootFromSaved(setStatus, got); return; }
 
     setStatus("Logging in…");
     try {
@@ -179,11 +151,78 @@ async function _initAppXtream(setStatus) {
         setStatus("Fetching channels…");
         const [channels, cats] = await Promise.all([xtreamGetLiveChannels(cfg), xtreamGetCategories(cfg)]);
         if (!channels.length) { setStatus("ERR: 0 channels returned", true); return; }
-        allChannels = channels; categories = cats;
+        allChannels = channels; _liveCategories = cats;
         setStatus(`${allChannels.length} channels`);
-        saveChannelCache(channels, categories);
-        _bootUI(categories);
+        saveChannelCache(channels, _liveCategories);
+        _bootUI(_liveCategories);
     } catch (err) { setStatus("ERR: " + err.message, true); }
+}
+
+function _bootFromSaved(setStatus, saved) {
+    allChannels = saved.data;
+    const fresh = Date.now() - saved.ts < CHANNELS_FRESH_MS;
+    setStatus(`${allChannels.length} channels${fresh ? "" : " (cached)"}`);
+    _bootUI(_liveCategories);
+}
+
+/* Behind a saved list: the one Home's prefetch has saved meanwhile, if newer,
+   or a download of our own when the list on screen is more than a few minutes
+   old. A list older than they used to be kept (CACHE_TTL_MS) has its login
+   checked first, as a first download does, so an expired line or a dead
+   server still says so rather than leaving a list that won't play. */
+async function _refreshChannels(setStatus, savedAt) {
+    const prefetch = window.Prewarm && Prewarm.pending();
+    if (prefetch) await prefetch;
+    if (Store.cacheTs(CHANNEL_CACHE_KEY) > savedAt) {
+        const saved = loadChannelCache();
+        if (saved) _applyChannels(setStatus, saved.data, false);
+        const cats = loadCatCache();
+        if (cats) _applyCategories(cats, false);
+        return;
+    }
+    const age = Date.now() - savedAt;
+    if (age < CHANNELS_FRESH_MS) return;
+    if (age > CACHE_TTL_MS) {
+        let login = null;
+        try { login = await xtreamLogin(cfg); } catch (_) {}
+        if (login && login.authFailed) { setStatus(`ERR: ${login.message} Showing the saved list.`, true); return; }
+        if (!login) { setStatus(`${allChannels.length} channels (saved) — couldn't reach the server`, true); return; }
+        cfg = login.cfg;
+    }
+    /* Both guards on `.length` are load-bearing: xtreamGet* swallow their
+       errors and return [], so a failed refresh arrives as an empty array
+       rather than a rejection. Without the guard the category list was wiped
+       from the screen AND written back to the cache as empty on every launch
+       where the panel was briefly unreachable. */
+    xtreamGetLiveChannels(cfg).then(fresh => { if (fresh.length) _applyChannels(setStatus, fresh, true); }).catch(() => {});
+    xtreamGetCategories(cfg).then(fresh => { if (fresh.length) _applyCategories(fresh, true); }).catch(() => {});
+}
+
+/* A refreshed list. Nearly always the one already on screen: then it only
+   needs its age reset — saving it again serialised the whole list, and
+   drawing it again rebuilt the rows, 300 ms of main thread on a 5000-channel
+   panel with the CPU at TV speed. */
+function _applyChannels(setStatus, fresh, save) {
+    setStatus(`${fresh.length} channels`);
+    if (Models.sameChannels(allChannels, fresh)) { if (save) Store.cacheTouch(CHANNEL_CACHE_KEY); return; }
+    allChannels = fresh;
+    if (save) saveChannelCache(fresh, _liveCategories);
+    if (xmltvCache && xmltvCache.programmes) mergeXMLTVIntoEpgCache();
+    _keepScrollOnApply = true;   // a refresh must not throw the user back to row 1
+    applyFilters();
+}
+
+function _applyCategories(fresh, save) {
+    const sig = list => list.map(c => c.category_id + ":" + c.category_name).join("|");
+    const changed = sig(fresh) !== sig(_liveCategories);
+    _liveCategories = fresh;
+    /* Only the category list is new here, so only it is written: this used
+       to re-save the entire channel list as well. */
+    if (save) Store.cacheSet(CAT_CACHE_KEY, fresh);
+    if (!changed) return;      // identical: leave the sidebar (and the focus ring in it) alone
+    renderCategories(fresh);
+    updateSidebarActive();
+    if (tvFocusZone === "sidebar-cats") tvFocusSidebarItem(tvSidebarIndex);
 }
 
 function _bootUI(categories, playlistEpgUrl) {
@@ -211,7 +250,7 @@ function _bootUI(categories, playlistEpgUrl) {
 
     // After the list is painted: a user-supplied guide is a large download
     // and must not hold up the first frame of channels.
-    setTimeout(() => loadXMLTV(playlistEpgUrl), 500);
+    Nav.whenShown("livetv", () => setTimeout(() => loadXMLTV(playlistEpgUrl), 500));
 }
 
 

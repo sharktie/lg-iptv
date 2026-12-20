@@ -167,3 +167,61 @@ test('an M3U playlist cached minutes ago is not downloaded again', async ({ page
     await page.goto('/pages/livetv.html');
     await expect.poll(async () => (await panelStats(page)).playlists).toBe(1);
 });
+
+/* Lists used to be thrown away after four hours, so anyone who watched once a
+   day waited for the provider every day. A saved list of any age (up to a
+   week) is now on screen at once and refreshed behind it. */
+const DAY = 24 * 3600e3;
+async function ageSaved(page, key, ms) {
+    await page.evaluate(([k, by]) => {
+        const e = JSON.parse(localStorage.getItem(k));
+        e.ts -= by;
+        localStorage.setItem(k, JSON.stringify(e));
+    }, [key, ms]);
+}
+async function hold(page, pattern) {
+    let release;
+    const held = new Promise(r => { release = r; });
+    await page.route(pattern, async route => { await held; await route.continue(); });
+    return release;
+}
+
+test("a list saved days ago is on screen while the provider's copy downloads", async ({ page }) => {
+    await openLiveTv(page);
+    await ageSaved(page, 'iptv_ch_v2', 2 * DAY);
+    const release = await hold(page, /action=get_live_streams/);
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#channel-list .tl-row').first()).toBeVisible();
+    await expect(page.locator('#status')).toHaveText('120 channels (cached)');
+    release();
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await expect.poll(() => page.evaluate(() => Date.now() - Store.cacheTs('iptv_ch_v2'))).toBeLessThan(60e3);
+});
+
+test('a line that no longer logs in says so, over the saved list', async ({ page }) => {
+    await openLiveTv(page);
+    await ageSaved(page, 'iptv_ch_v2', 2 * DAY);
+    await page.evaluate(() => {
+        const p = JSON.parse(localStorage.getItem('iptv_profiles'));
+        p[0].password = 'wrong';
+        localStorage.setItem('iptv_profiles', JSON.stringify(p));
+    });
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#channel-list .tl-row').first()).toBeVisible();
+    await expect(page.locator('#status')).toHaveText('ERR: Login rejected — check the username and password. Showing the saved list.');
+    expect(await page.evaluate(() => !!localStorage.getItem('iptv_ch_v2'))).toBe(true);
+});
+
+test('a playlist saved days ago stays on screen when the refresh fails', async ({ page }) => {
+    await openLiveTv(page, m3uProfile());
+    await page.evaluate(() => {
+        const k = Object.keys(localStorage).filter(x => x.indexOf('iptv_m3u_v2:') === 0)[0];
+        const e = JSON.parse(localStorage.getItem(k));
+        e.ts -= 2 * 24 * 3600e3;
+        localStorage.setItem(k, JSON.stringify(e));
+    });
+    await page.route(/playlist\.m3u/, route => route.abort());
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#channel-list .tl-row').first()).toBeVisible();
+    await expect(page.locator('#status')).toHaveText(/^\d+ channels \(saved\) — couldn't refresh the playlist$/);
+});

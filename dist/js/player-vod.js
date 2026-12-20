@@ -1,11 +1,42 @@
 "use strict";
 
 /* player-vod.js — VOD player glue: reads ?url=, starts playback, drives the
- * OSD and the D-pad. Pairs with player.js (the IPTVPlayer instance `player`).
- * Previously missing, which left pages/player.html unable to play anything. */
-(function () {
+ * OSD and the D-pad, with a player (IPTVPlayer, player/engine.js) of its own.
+ *
+ * vodSession() is one title, start to finish: everything it sets up belongs to
+ * that title, as everything on the page did when each title was a page load.
+ * The end of this file runs one session at a time — once on pages/player.html,
+ * and for each title the player is opened with as a screen of index.html
+ * (js/shell.js), on fresh copies of the player's elements. stop() takes away
+ * what would outlive those: listeners on window, timers, the player.
+ */
+function vodSession(query) {
   'use strict';
 
+  /* Timers and window listeners, so stop() can take them all away. Nothing
+     new starts once the session has ended: a video event already queued
+     when it stopped finds the timers closed. */
+  var ended = false,
+    timers = [],
+    offs = [];
+  function later(fn, ms) {
+    if (ended) return 0;
+    var id = setTimeout(fn, ms);
+    timers.push(id);
+    return id;
+  }
+  function every(fn, ms) {
+    if (ended) return 0;
+    var id = setInterval(fn, ms);
+    timers.push(id);
+    return id;
+  }
+  function listen(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    offs.push(function () {
+      target.removeEventListener(type, fn, opts);
+    });
+  }
   var KEY = {
     LEFT: 37,
     UP: 38,
@@ -21,12 +52,21 @@
     FF: 417,
     RW: 412
   };
-  var video = document.getElementById('player');
+
+  /* Looked up inside .vp-wrap: as a screen of index.html, Live TV's #player
+     and #player-msg may be in the document too, and ahead of these. */
+  var wrap = document.querySelector('.vp-wrap');
+  var video = wrap.querySelector('#player');
   var osd = document.getElementById('osd');
+  var player = new IPTVPlayer({
+    video: video,
+    wrap: wrap,
+    msgEl: wrap.querySelector('#player-msg')
+  });
 
   /* ── Params ──────────────────────────────────────────────────────────── */
   function param(name) {
-    var m = window.location.search.match(new RegExp('[?&]' + name + '=([^&]*)'));
+    var m = String(query || '').match(new RegExp('[?&]' + name + '=([^&]*)'));
     if (!m) return '';
     /* A stray % in a title (or a launcher that re-encodes the address)
        makes decodeURIComponent throw — which used to stop this whole
@@ -106,12 +146,12 @@
   /* Catch-up passes an array of candidate timeshift URLs in meta.urls so the
      player can fall back across endpoint formats; VOD passes a single url. */
   var playArg = meta && meta.urls && meta.urls.length ? meta.urls : url;
-  if ((url || meta && meta.urls && meta.urls.length) && window.player && typeof player.play === 'function') {
+  if (url || meta && meta.urls && meta.urls.length) {
     player.play(playArg, {
       key: meta && meta.key || ''
     });
   } else {
-    var msg = document.getElementById('player-msg');
+    var msg = wrap.querySelector('#player-msg');
     if (msg) {
       msg.textContent = 'Nothing to play.';
       msg.style.display = 'flex';
@@ -170,14 +210,18 @@
        out above navigated nowhere and must not block a later, valid one. */
     _navigating = true;
 
-    /* Reload rather than swapping the source in place: every bit of setup
-       on this page — resume, subtitles, track preferences, engine memory —
-       keys off the metadata read at load. Re-running it is what guarantees
-       episode two behaves exactly like episode one.
-        replace(), not href: BACK goes to history.back(), and with href each
-       episode stacked another player entry — so after binge-watching four
-       episodes BACK replayed episode three instead of leaving the player. */
-    window.location.replace(Models.storeHandover(handover, 'player.html'));
+    /* A new session rather than swapping the source in place: every bit of
+       setup here — resume, subtitles, track preferences, engine memory —
+       keys off the metadata read at the start. Running it all again is what
+       guarantees episode two behaves exactly like episode one. As a screen
+       of index.html that is the player starting again; on a page of its
+       own, a page load.
+        replace, not a new history entry: BACK goes to history.back(), and
+       with one per episode, after binge-watching four episodes BACK
+       replayed episode three instead of leaving the player. */
+    Nav.go(Models.storeHandover(handover, 'player.html'), {
+      replace: true
+    });
   }
   if (typeof Episodes !== 'undefined') {
     Episodes.init({
@@ -258,7 +302,7 @@
     autoNextAt = Date.now() + Episodes.AUTONEXT_SEC * 1000;
     refreshPill();
     clearInterval(pillTimer);
-    pillTimer = setInterval(refreshPill, 250);
+    pillTimer = every(refreshPill, 250);
   });
   function pillVisible() {
     return !!(pillEl && pillEl.className === 'pill-visible' && pillAction);
@@ -284,7 +328,7 @@
      is plenty, and the oldest go first. */
   var PROGRESS_MAX = 80;
   function saveProgress(finished) {
-    if (!meta || !meta.key) return;
+    if (ended || !meta || !meta.key) return;
     var dur = video.duration,
       pos = video.currentTime;
     if (!isFinite(dur) || dur <= 0) return;
@@ -330,7 +374,7 @@
   video.addEventListener('ended', function () {
     saveProgress(true);
   });
-  window.addEventListener('pagehide', function () {
+  listen(window, 'pagehide', function () {
     saveProgress(false);
   });
 
@@ -340,7 +384,7 @@
     if (!osd) return;
     osd.classList.remove('osd-hidden');
     clearTimeout(osdTimer);
-    osdTimer = setTimeout(hideOsd, 4000);
+    osdTimer = later(hideOsd, 4000);
   }
   function hideOsd() {
     if (osd && !video.paused) osd.classList.add('osd-hidden');
@@ -541,8 +585,8 @@
      the title differ. */
   function buildAudioOptions() {
     subsOptions = [];
-    var audio = window.player && player.listAudioTracks ? player.listAudioTracks() : [];
-    var activeAudio = window.player && player.activeAudioTrack ? player.activeAudioTrack() : -1;
+    var audio = player && player.listAudioTracks ? player.listAudioTracks() : [];
+    var activeAudio = player && player.activeAudioTrack ? player.activeAudioTrack() : -1;
     if (audio.length) {
       audio.forEach(function (t) {
         subsOptions.push({
@@ -555,13 +599,13 @@
     } else {
       subsOptions.push({
         kind: 'note',
-        label: window.player && player.audioUnavailableReason ? player.audioUnavailableReason() : 'No alternative audio tracks.'
+        label: player && player.audioUnavailableReason ? player.audioUnavailableReason() : 'No alternative audio tracks.'
       });
     }
   }
   function buildSubsOptions() {
     subsOptions = [];
-    var subs = window.player && player.listSubtitles ? player.listSubtitles() : [];
+    var subs = player && player.listSubtitles ? player.listSubtitles() : [];
     if (!subs.length) {
       /* Say why instead of showing a lone "Off" that looks broken. The
          reason comes from the player, which knows both what the decoder
@@ -570,7 +614,7 @@
          ended up reporting "no subtitles" for a file with two of them. */
       subsOptions.push({
         kind: 'note',
-        label: window.player && player.subsUnavailableReason ? player.subsUnavailableReason() : 'No subtitles found for this title.'
+        label: player && player.subsUnavailableReason ? player.subsUnavailableReason() : 'No subtitles found for this title.'
       });
     }
     subsOptions.push({
@@ -692,7 +736,7 @@
         sep: true
       });
     }
-    if (window.player && player.speedSupported && !player.speedSupported()) {
+    if (player && player.speedSupported && !player.speedSupported()) {
       subsOptions.push({
         kind: 'note',
         label: "This TV's player doesn't support changing playback speed."
@@ -985,7 +1029,7 @@
   function waitForTrack(label, done) {
     var tries = 0;
     (function poll() {
-      var subs = window.player && player.listSubtitles ? player.listSubtitles() : [];
+      var subs = player && player.listSubtitles ? player.listSubtitles() : [];
       for (var i = 0; i < subs.length; i++) if (subs[i].label === label) {
         done(true);
         return;
@@ -994,7 +1038,7 @@
         done(false);
         return;
       } // ~6s
-      setTimeout(poll, 200);
+      later(poll, 200);
     })();
   }
   function renderMenu(title) {
@@ -1085,7 +1129,7 @@
     el.textContent = text;
     el.className = 'note-visible';
     clearTimeout(_noteTimer);
-    _noteTimer = setTimeout(function () {
+    _noteTimer = later(function () {
       el.className = '';
     }, 6000);
   }
@@ -1160,7 +1204,7 @@
       /* Remember the language rather than the index: track order differs
          between titles, so index 1 is not the same language next time. */
       rememberTrack('audio', opt.track.lang || opt.label || '');
-      if (window.player && player.setAudioTrack) {
+      if (player && player.setAudioTrack) {
         player.setAudioTrack(opt.track, function (ok, note) {
           /* The switch can silently fail on webOS; say so rather than
              leaving the user staring at unchanged audio. */
@@ -1168,7 +1212,7 @@
         });
       }
     } else if (opt.kind === 'track') {
-      if (window.player && player.setSubtitle) player.setSubtitle(opt.track);
+      if (player && player.setSubtitle) player.setSubtitle(opt.track);
       activeSubLabel = (opt.label || 'off').toLowerCase();
       rememberTrack('sub', activeSubLabel);
     }
@@ -1179,7 +1223,7 @@
      language/label, and does nothing when there's no match — never guesses. */
   function restoreAudioPreference() {
     var want = recallTrack('audio');
-    if (!want || !window.player || !player.listAudioTracks) return;
+    if (!want || !player || !player.listAudioTracks) return;
     var tracks = player.listAudioTracks();
     if (tracks.length < 2) return;
     var active = player.activeAudioTrack ? player.activeAudioTrack() : -1;
@@ -1207,7 +1251,7 @@
     try {
       video.pause();
     } catch (e) {}
-    if (window.history.length > 1) window.history.back();else Nav.go('../pages/vod.html');
+    Nav.back('../pages/vod.html');
   }
 
   /* ── Icon state ──────────────────────────────────────────────────────── */
@@ -1278,7 +1322,7 @@
   });
 
   /* ── D-pad ───────────────────────────────────────────────────────────── */
-  window.addEventListener('keydown', function (e) {
+  listen(window, 'keydown', function (e) {
     /* Dom.keyCode also maps remotes that send only a named key. */
     var kc = typeof Dom !== 'undefined' ? Dom.keyCode(e) : e.keyCode || e.which;
 
@@ -1398,14 +1442,14 @@
      lookup against a 2s cap, so "no subtitles" from there means "not within
      two seconds", not "none exist". `url` and `metaNote` are passed
      separately because they stay meaningful when meta itself was rejected. */
-  if (window.player && typeof PlayerSubs !== 'undefined') {
+  if (player && typeof PlayerSubs !== 'undefined') {
     PlayerSubs.init({
       meta: meta,
       player: player,
       url: url,
       metaNote: metaNote
     });
-  } else if (window.player) {
+  } else if (player) {
     if (player.setEmbeddedSubInfo) {
       player.setEmbeddedSubInfo(meta && meta.subs_embedded || [], meta && meta.subs_unknown || 0);
     }
@@ -1422,7 +1466,7 @@
   function restoreTrackPreferences() {
     restoreAudioPreference();
     if (!activeSubLabel || activeSubLabel === 'off') return;
-    var subs = window.player && player.listSubtitles ? player.listSubtitles() : [];
+    var subs = player && player.listSubtitles ? player.listSubtitles() : [];
     for (var i = 0; i < subs.length; i++) {
       if ((subs[i].label || '').toLowerCase() === activeSubLabel) {
         if (player.setSubtitle) player.setSubtitle(subs[i]);
@@ -1431,13 +1475,13 @@
     }
   }
   video.addEventListener('loadeddata', function () {
-    setTimeout(restoreTrackPreferences, 400);
+    later(restoreTrackPreferences, 400);
   });
-  setTimeout(restoreTrackPreferences, 2500);
+  later(restoreTrackPreferences, 2500);
 
   /* Embedded tracks can appear after the menu was built. Rebuild it in place
      so a track that shows up late is selectable without reopening. */
-  if (window.player) {
+  if (player) {
     player.onTracksChanged = function () {
       /* A track that turns up late is also a track the remembered choice
          never had a chance to match against. The two fixed delays below
@@ -1456,4 +1500,85 @@
       }
     };
   }
+  return {
+    /* Leaving the title: its place saved, then everything it started
+       taken away, the video decoder handed back first of all. */
+    stop: function stop() {
+      saveProgress(false);
+      ended = true;
+      timers.forEach(function (id) {
+        clearTimeout(id);
+        clearInterval(id);
+      });
+      offs.forEach(function (off) {
+        off();
+      });
+      try {
+        player.destroy();
+      } catch (e) {}
+      if (typeof AssSubs !== 'undefined') AssSubs.destroy();
+      if (typeof PlayerSubs !== 'undefined') PlayerSubs.reset();
+      if (typeof Episodes !== 'undefined') Episodes.reset();
+      /* Made on <body> as they were needed, not part of the markup. */
+      [pillEl, document.getElementById('player-note')].forEach(function (el) {
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      });
+    }
+  };
+}
+
+/* One title at a time. As a screen of index.html, each title starts on fresh
+   copies of the player's two elements (pages/player.html: everything is inside
+   .vp-wrap and #osd), so nothing of the last title's — tracks on the video, a
+   menu, a focus ring — is there for the next. */
+(function () {
+  'use strict';
+
+  var pristine = null,
+    running = null;
+  function attrsOf(el) {
+    var out = [];
+    for (var i = 0; i < el.attributes.length; i++) out.push([el.attributes[i].name, el.attributes[i].value]);
+    return out;
+  }
+  function freshElements() {
+    var els = [document.querySelector('.vp-wrap'), document.getElementById('osd')];
+    if (!pristine) {
+      pristine = els.map(function (el) {
+        return {
+          attrs: attrsOf(el),
+          html: el.innerHTML
+        };
+      });
+      return;
+    }
+    els.forEach(function (el, i) {
+      while (el.attributes.length) el.removeAttribute(el.attributes[0].name);
+      pristine[i].attrs.forEach(function (a) {
+        el.setAttribute(a[0], a[1]);
+      });
+      el.innerHTML = pristine[i].html;
+    });
+  }
+  function start(query) {
+    stop();
+    freshElements();
+    running = vodSession(query);
+  }
+  function stop() {
+    if (!running) return;
+    var r = running;
+    running = null;
+    r.stop();
+  }
+  if (!Nav.hosted()) {
+    start(location.search);
+    return;
+  }
+  /* Left before this arrived, the player waits to be opened again. */
+  Nav.onEnter('player', function () {
+    start(Nav.query('player'));
+  });
+  Nav.onLeave('player', stop);
+  if (Nav.active('player')) start(Nav.query('player'));
 })();

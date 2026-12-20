@@ -35,6 +35,10 @@ window.PlayerSubs = function () {
   var _url = ''; // the stream url, which survives even when meta doesn't
   var _note = ''; // why the handover was rejected, if it was
   var _player = null;
+  /* Bumped for each title (init) and when it ends (reset): the film player
+     is a screen of index.html, and a reply for the title before must not
+     land on this one. */
+  var _gen = 0;
   var _source = ''; // where the attached files came from, or why none
   var _shape = ''; // what the panel's reply actually contained
   var _probe = ''; // what the sidecar probe did, and what it found
@@ -115,9 +119,11 @@ window.PlayerSubs = function () {
     /* 3. Ask the panel directly. */
     if (_meta && _meta.type === 'movie' && _meta.id) {
       _busy = true;
+      var gen = _gen;
       Net.json(Config.apiUrl(c, 'action=get_vod_info&vod_id=' + encodeURIComponent(_meta.id)), {
         timeout: 12000
       }).then(function (data) {
+        if (gen !== _gen) return;
         _busy = false;
         var r = Subs.fromVodInfo(data, c);
         if (apply(r, 'get_vod_info')) return;
@@ -131,6 +137,7 @@ window.PlayerSubs = function () {
         recordReply(data, r);
         probeSidecar(r);
       })['catch'](function (err) {
+        if (gen !== _gen) return;
         _busy = false;
         _source = 'get_vod_info failed: ' + (err && err.message || 'network error');
         probeSidecar(empty());
@@ -181,7 +188,9 @@ window.PlayerSubs = function () {
       return;
     }
     _probe = 'sidecar: looking…';
+    var gen = _gen;
     Subs.probeSidecars(_url).then(function (found) {
+      if (gen !== _gen) return;
       /* Name every candidate and its outcome. "None next to the stream"
          on its own was indistinguishable from a probe that rejected the
          file it found — which is exactly what was happening. */
@@ -197,12 +206,14 @@ window.PlayerSubs = function () {
         unknown: base && base.unknown || 0
       }, 'sidecar file');
     })['catch'](function (err) {
+      if (gen !== _gen) return;
       _probe = 'sidecar: probe failed (' + (err && err.message || 'network error') + ')';
     });
   }
 
   /* ── Entry points ─────────────────────────────────────────────────────── */
   function init(opts) {
+    _gen++;
     _meta = opts.meta || null;
     _player = opts.player || null;
     /* The url is taken separately because it is the one thing that survives
@@ -260,9 +271,17 @@ window.PlayerSubs = function () {
        only matters once the shorter answers have failed to explain. */
     _shape ? '\n          panel sent: ' + _shape : '');
   }
+
+  /* The title has ended: nothing still under way may touch the player. */
+  function reset() {
+    _gen++;
+    _player = null;
+    _busy = false;
+  }
   return {
     init: init,
     refresh: refresh,
-    describe: describe
+    describe: describe,
+    reset: reset
   };
 }();

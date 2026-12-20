@@ -140,6 +140,7 @@ class IPTVPlayer {
         this._clearWatchdog();
         if (this._cueWatch) { clearInterval(this._cueWatch); this._cueWatch = null; }
         if (this._diagTimer) { clearInterval(this._diagTimer); this._diagTimer = null; }
+        if (this._onKey) { window.removeEventListener("keydown", this._onKey, true); this._onKey = null; }
         this._resetVideo();
         (this._extSubs || []).forEach(function (t) {
             try { _ObjectURL.revokeObjectURL(t.blobUrl); } catch (_) {}
@@ -156,7 +157,9 @@ class IPTVPlayer {
     // playing again, stealing a decoder from the grid).
     _setupKeys() {
         const self = this;
-        window.addEventListener("keydown", function (e) {
+        /* Kept so destroy() can take it off: the film player (js/player-vod.js)
+           makes a player per film. */
+        this._onKey = function (e) {
             if (typeof Multiview !== "undefined" && Multiview.isOpen()) return;
             // Live TV hidden behind another screen of index.html (js/shell.js).
             if (!Nav.shown(self.video)) return;
@@ -164,14 +167,18 @@ class IPTVPlayer {
             if (kc === 403 /* RED */ || kc === 67 /* 'c' */)            { e.preventDefault(); self.cycleEngine(); }
             else if (kc === 404 /* GREEN */ || kc === 68 /* 'd' */)     { e.preventDefault(); self._toggleDiag(); }
             else if (kc === 405 /* YELLOW */ || kc === 76 /* 'l' */)    { e.preventDefault(); self.tryLowestQuality(); }
-        }, true);
+        };
+        window.addEventListener("keydown", this._onKey, true);
     }
 
     // ── UI messages ─────────────────────────────────────────────────────────────
     // Resolved once and cached: a Multiview tile passes its own element, and the
-    // main player falls back to the page's single #player-msg.
+    // main player takes the #player-msg in its own wrap — as screens of one page
+    // (js/shell.js), Live TV and the film player each have one.
     _msgTarget() {
-        if (this._msgEl === null) this._msgEl = document.getElementById("player-msg");
+        if (this._msgEl === null) {
+            this._msgEl = (this._pipWrap && this._pipWrap.querySelector("#player-msg")) || document.getElementById("player-msg");
+        }
         return this._msgEl;
     }
     _msg(text) {
@@ -1393,4 +1400,6 @@ class IPTVPlayer {
     }
 }
 
-const player = new IPTVPlayer();
+/* No instance here: Live TV makes its own (livetv/state.js) and the film player
+   one per film (js/player-vod.js). As screens of one page (js/shell.js) they
+   share this file, which runs once, for whichever opens first. */

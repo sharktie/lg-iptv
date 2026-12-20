@@ -302,6 +302,15 @@ function playEpisode(playlist, idx, season, seriesName) {
    than the one in the url. */
 var _navigating = false;
 
+/* Back from the player as a screen of index.html (js/shell.js) rather than a
+   new page load: the next title may play, and what the player saved shows. */
+Nav.onEnter('vod', function () {
+    _navigating = false;
+    if (elDetail.hidden || !detailItem || detailIsSeries) return;
+    var prog = loadProgress()['m:' + detailItem.stream_id];
+    setText('vod-play-label', (prog && prog.pos > 30) ? 'Resume' : 'Play');
+});
+
 function playItem(meta) {
     if (_navigating) return;
     _navigating = true;

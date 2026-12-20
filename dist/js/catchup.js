@@ -196,8 +196,11 @@
     var catKey = 'cu_cats_' + Config.scope(cfg);
     Store.removeByPrefix('cu_channels_http'); // the old URL-keyed entries
     Store.removeByPrefix('cu_cats_http');
-    var cachedCh = Store.cacheGet(chKey),
-      cachedCat = Store.cacheGet(catKey);
+    /* A saved list is shown straight away, however old (up to the week
+       Store keeps lists), and replaced when the refresh below lands. */
+    var saved = Store.cacheEntry(chKey, Store.LIST_KEEP_MS);
+    var cachedCh = saved && saved.data,
+      cachedCat = Store.cacheGet(catKey, Store.LIST_KEEP_MS);
     if (cachedCh && cachedCh.length) {
       allChannels = cachedCh;
       catName = {};
@@ -210,6 +213,10 @@
     } else {
       setStatus('Loading channels…');
     }
+    /* Saved minutes ago: not downloaded again. The refresh fetches the
+       provider's whole channel list — every channel, to find the few with
+       an archive — and it used to run each time Catch-up opened. */
+    if (cachedCh && cachedCh.length && Date.now() - saved.ts < Store.LIST_FRESH_MS) return;
     Promise.all([xtreamGetCategories(cfg).catch(function () {
       return [];
     }), xtreamGetLiveChannels(cfg)]).then(function (res) {
@@ -228,6 +235,13 @@
           setStatus('No catch-up channels');
           if (mainMode === 'cw' && !pins.length) showPlaceholder('Your provider doesn’t offer catch-up on any channel.');
         }
+        return;
+      }
+      /* Nearly always the list on screen: then only its age restarts. */
+      if (JSON.stringify(arch) === JSON.stringify(allChannels) && (!cats.length || JSON.stringify(cats) === JSON.stringify(cachedCat || []))) {
+        Store.cacheTouch(chKey);
+        if (cats.length) Store.cacheTouch(catKey);
+        setStatus(arch.length + ' channels');
         return;
       }
       if (cats.length) {
@@ -1069,6 +1083,7 @@
      cleared this screen's rings. A search box left focused was blurred on
      the way out, so that zone resumes at the channel list. */
   Nav.onEnter('catchup', function () {
+    _navigating = false; // back from the player, a screen of the same page
     if (zone === 'main') {
       if (mainMode === 'cw') paintCw();else paintArchive();
     } else focusSidebar();

@@ -13,8 +13,11 @@
 </head>
 <body class="vod-player-page">
 
-<!-- pip-wrap + video (required by IPTVPlayer constructor) -->
-<div id="pip-wrap">
+<!-- The video, and its message. .vp-wrap: as a screen of index.html
+     (js/shell.js) Live TV's #pip-wrap, #player and #player-msg may be in the
+     same document. js/player-vod.js rebuilds this and #osd for each film, so
+     the player's elements stay inside these two. -->
+<div id="pip-wrap" class="vp-wrap">
     <video id="player" playsinline></video>
     <div id="player-msg" style="display:none"></div>
 </div>

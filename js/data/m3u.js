@@ -14,7 +14,6 @@
    loading from cache for up to four hours after the change. */
 const M3U_CACHE_PREFIX = "iptv_m3u_v2:";
 const M3U_CACHE_LEGACY = "iptv_m3u_v1";
-const M3U_TTL_MS       = 4 * 60 * 60 * 1000;   // 4 hours
 const M3U_TIMEOUT_MS   = 45000;                // a 20 000-channel playlist is several MB
 
 /* The active profile's playlist. Read from the profile itself — the separate
@@ -40,7 +39,7 @@ function _m3uCacheKey(url) { return M3U_CACHE_PREFIX + Config.hash(String(url ||
    put back on the way out. */
 function m3uLoadCache(url) {
     Store.remove(M3U_CACHE_LEGACY);
-    const entry = Store.cacheEntry(_m3uCacheKey(url), M3U_TTL_MS);
+    const entry = Store.cacheEntry(_m3uCacheKey(url), Store.LIST_KEEP_MS);   // shown at once, refreshed behind
     const hit = entry && entry.data;
     if (!hit || !Array.isArray(hit.channels) || !hit.channels.length) return null;
     return {

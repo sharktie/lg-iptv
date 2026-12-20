@@ -38,6 +38,13 @@ let timelineOffset   = 0;
 const rowCache       = new Map();
 
 
+// ── The player ────────────────────────────────────────────────────────────────
+// Live TV's own. As screens of index.html (js/shell.js), Live TV and the film
+// player (pages/player.html) both have a #pip-wrap holding #player and
+// #player-msg; the film player's is marked .vp-wrap.
+const LIVE_WRAP = document.querySelector("#pip-wrap:not(.vp-wrap)");
+const player    = new IPTVPlayer({ video: LIVE_WRAP.querySelector("#player"), wrap: LIVE_WRAP });
+
 // ── Settings stub (safe no-op if settings.js is removed) ─────────────────────
 if (typeof setSettingsStatus === "undefined") {
     window.setSettingsStatus = function() {};

@@ -62,16 +62,29 @@ function fetchCached(key, url) {
    dozen categories filled the ~5 MB store on their own. `shape` is one of
    the Models constructors (movie, series, category), so a list from here has
    exactly the fields the same record has everywhere else in the app. */
-function fetchCachedList(key, url, shape) {
-  var hit = Store.cacheGet(key);
-  if (hit) return Promise.resolve(hit);
-  return fetchJSON(url).then(function (data) {
-    var list = Array.isArray(data) ? data.map(function (row) {
-      return shape(row);
-    }) : [];
-    Store.cacheSet(key, list);
-    return list;
-  });
+function fetchCachedList(key, url, shape, onFresh) {
+  function download(behind) {
+    return fetchJSON(url).then(function (data) {
+      var list = Array.isArray(data) ? data.map(function (row) {
+        return shape(row);
+      }) : [];
+      /* Behind a saved list, an empty answer is a failed refresh (an
+         error page, an expired line), not a category emptied. */
+      if (list.length || !behind) Store.cacheSet(key, list);
+      return list;
+    });
+  }
+  /* A saved list is used straight away, however old (up to the week Store
+     keeps lists). Past the five hours lists used to last, a new copy is
+     downloaded behind it: for next time, and for onFresh if it differs. */
+  var hit = Store.cacheEntry(key, Store.LIST_KEEP_MS);
+  if (!hit) return download(false);
+  if (Date.now() - hit.ts > Store.DEFAULT_TTL) {
+    download(true).then(function (list) {
+      if (onFresh && list.length && JSON.stringify(list) !== JSON.stringify(hit.data)) onFresh(list);
+    })['catch'](function () {});
+  }
+  return Promise.resolve(hit.data);
 }
 function escHtml(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

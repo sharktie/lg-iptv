@@ -45,11 +45,10 @@ test('Home, the screens, search, the player and Settings find every file in the 
     await press(page, KEY.DOWN);
     await press(page, KEY.ENTER);                                   // detail
     await expect(page.locator('#vod-detail')).toBeVisible();
-    await press(page, KEY.ENTER);                                   // Play: the player page
-    await page.waitForURL(/\/__ipk\/pages\/player\.html\?/);
-    await expectPlaying(page);
+    await press(page, KEY.ENTER);                                   // Play: the player, a screen of this page
+    await expectPlaying(page, '.vp-wrap #player');
     await press(page, KEY.BACK);
-    await page.waitForURL(/\/__ipk\/index\.html#vod$/);
+    await expect(page.locator('#vod-detail')).toBeVisible();
 
     await page.goto(IPK + 'index.html#catchup');
     await page.reload();                                            // a hash change alone isn't a load
@@ -60,7 +59,7 @@ test('Home, the screens, search, the player and Settings find every file in the 
 
     const served = await fromPackage(page);
     for (const f of ['dist/bundles/screen-livetv.js', 'assets/hls.min.js', 'dist/bundles/screen-vod.js',
-                     'dist/js/vod-search-worker.js', 'dist/js/data/models.js', 'pages/player.html',
+                     'dist/js/vod-search-worker.js', 'dist/js/data/models.js', 'dist/bundles/screen-player.js',
                      'dist/bundles/screen-catchup.js', 'pages/settings.html', 'assets/qrcode.js']) {
         expect(served, 'never asked for ' + f + ': the walk above missed a path').toContain(f);
     }
@@ -71,11 +70,12 @@ test('the screens as pages of their own ("load each time") find every file in th
     await seed(page, { iptv_profiles: [profile], iptv_active_profile: profile.id, iptv_keep_screens: 0 });
     await resetPanel(page);
     for (const [p, ready] of [['pages/livetv.html', '.tl-row'], ['pages/vod.html', '.vod-card:not(.vod-skeleton)'],
-                              ['pages/catchup.html', '#cu-status']]) {
+                              ['pages/catchup.html', '#cu-status'], ['pages/player.html', '#player-msg']]) {
         await page.goto(IPK + p);
         await expect(page.locator(ready).first()).toBeVisible();
     }
-    expect(await fromPackage(page)).toContain('dist/css/multiview.css');
+    const served = await fromPackage(page);
+    for (const f of ['dist/css/multiview.css', 'pages/player.html', 'dist/bundles/player.js']) expect(served).toContain(f);
 });
 
 test.describe('webOS 3 (Chromium 38)', () => {

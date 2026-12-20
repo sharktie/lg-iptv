@@ -14,13 +14,19 @@
 
 const CHANNEL_CACHE_KEY = "iptv_ch_v2";
 const CAT_CACHE_KEY     = "iptv_cat_v2";
+/* A saved list older than this is downloaded again by Home's prefetch
+   (js/prewarm.js), and Live TV checks the login before refreshing it. Lists
+   used to be thrown away at this age, so anyone who watched once a day
+   waited for the provider every day. */
 const CACHE_TTL_MS      = 4 * 60 * 60 * 1000;
-/* A cached list this young isn't refreshed when Live TV opens: Home's prefetch
-   (js/prewarm.js), or a launch just before, has only now downloaded it. */
-const CHANNELS_FRESH_MS = 10 * 60 * 1000;
+/* A saved list this young isn't refreshed when Live TV opens: Home's prefetch,
+   or a launch just before, has only now downloaded it. */
+const CHANNELS_FRESH_MS = Store.LIST_FRESH_MS;
 
-function loadChannelCache() { return Store.cacheEntry(CHANNEL_CACHE_KEY, CACHE_TTL_MS); }   // { ts, data } or null
-function loadCatCache()     { return Store.cacheGet(CAT_CACHE_KEY, CACHE_TTL_MS); }
+/* Any saved list up to a week old (Store.LIST_KEEP_MS): shown straight away
+   and refreshed behind it. */
+function loadChannelCache() { return Store.cacheEntry(CHANNEL_CACHE_KEY, Store.LIST_KEEP_MS); }   // { ts, data } or null
+function loadCatCache()     { return Store.cacheGet(CAT_CACHE_KEY, Store.LIST_KEEP_MS); }
 
 // A provider's channel object carries a dozen fields nothing here reads. With
 // 20 000 channels that difference is the whole storage quota, so only what the

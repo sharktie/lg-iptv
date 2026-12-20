@@ -26,6 +26,20 @@ test('a movie from the rails plays', async ({ page }) => {
     await expectPlayerFor(page, '5101.mkv');
 });
 
+/* VOD as a page of its own, as with Screens set to "load each time": the
+   player is a page too, and BACK goes back through history to VOD. */
+test('BACK from the player as a page of its own goes back to VOD', async ({ page }) => {
+    await openVod(page);
+    await press(page, KEY.RIGHT);
+    await press(page, KEY.ENTER);            // detail
+    await expect(page.locator('#vod-detail')).toBeVisible();
+    await press(page, KEY.ENTER);            // Play
+    await expectPlayerFor(page, '5101.mkv');
+    await press(page, KEY.BACK);
+    await page.waitForURL(/\/pages\/vod\.html$/);
+    await expect(page.locator('.vod-rail .vod-card:not(.vod-skeleton)').first()).toBeVisible();
+});
+
 /* The webOS 22 report: titles opened from search were requested as ".mp4". */
 test('a movie found by search plays with its real file type', async ({ page }) => {
     await openVod(page);
@@ -81,4 +95,34 @@ test('rails load near the screen only, not every category at once', async ({ pag
     await expect(page.locator('.vod-rail .vod-card:not(.vod-skeleton)').first()).toBeVisible();
     await page.waitForTimeout(1500);
     expect((await panelStats(page)).vodLists).toBeLessThan(12);   // 12 categories
+});
+
+/* A saved list is shown at once, however old, and past the five hours lists
+   used to last a new copy is downloaded behind it: drawn when it differs,
+   except into the rail the user is on — that one waits for the next visit. */
+test('rails saved hours ago show at once, and a changed list is drawn behind them', async ({ page }) => {
+    await openVod(page);
+    const ids = await page.evaluate(() => Array.from(document.querySelectorAll('.vod-rail'))
+        .map(r => r.dataset.catId).filter(Boolean).slice(0, 2));
+    const keyOf = id => page.evaluate(id => Object.keys(localStorage).filter(k => k.indexOf('vod_content_') === 0 &&
+        k.slice(-('_movie_' + id).length) === '_movie_' + id)[0], id);
+    const keys = [await keyOf(ids[0]), await keyOf(ids[1])];
+    await page.evaluate(keys => keys.forEach(k => {
+        const e = JSON.parse(localStorage.getItem(k));
+        e.ts -= 6 * 3600e3;
+        e.data[0].name = 'Saved title';
+        localStorage.setItem(k, JSON.stringify(e));
+    }), keys);
+    let release;
+    const held = new Promise(r => { release = r; });
+    await page.route(/action=get_vod_streams&category_id=/, async route => { await held; await route.continue(); });
+    await page.goto('/pages/vod.html');
+    const label = i => page.locator('.vod-rail[data-cat-id="' + ids[i] + '"] .vod-card-label').first();
+    await expect(label(0)).toHaveText('Saved title');                    // both drawn from storage at once
+    await expect(label(1)).toHaveText('Saved title');
+    release();
+    await expect(label(1)).not.toHaveText('Saved title');                // the provider's copy, drawn
+    await expect.poll(() => page.evaluate(k => JSON.parse(localStorage.getItem(k)).data[0].name, keys[0]))
+        .not.toBe('Saved title');                                        // saved for next time…
+    await expect(label(0)).toHaveText('Saved title');                    // …but not drawn under the user
 });

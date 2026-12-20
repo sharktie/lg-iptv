@@ -38,9 +38,17 @@ window.Store = (function () {
         ['vod_cats_'],
         ['iptv_m3u_v', 'iptv_ch_v2', 'iptv_cat_v2']              // the whole channel list
     ];
-    /* Longer than any TTL in the app (XMLTV, at 24h, is the longest), so an
-       entry older than this is dead weight whatever it is. */
+    /* How long a cache entry is worth keeping. Guide data past a day is dead
+       weight. A list — channels, categories, a VOD category — is shown
+       straight away and refreshed behind it (LIST_KEEP_MS below), so
+       yesterday's copy, or last week's, still saves the user waiting for the
+       provider; older than that it is downloaded first. */
     var STALE_MS = 26 * 60 * 60 * 1000;
+    var LIST_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+    /* A list saved this recently isn't downloaded again when its screen
+       opens: Home's prefetch or a launch just before has only now done it. */
+    var LIST_FRESH_MS = 10 * 60 * 1000;
+    function keepFor(fam) { return fam === 0 ? STALE_MS : LIST_KEEP_MS; }
 
     function familyOf(key) {
         for (var f = 0; f < CACHE_FAMILIES.length; f++) {
@@ -67,19 +75,19 @@ window.Store = (function () {
     function evictionOrder(except) {
         var all = keys(), list = [];
         var own = familyOf(except);
-        var stale = Date.now() - STALE_MS;
+        var now = Date.now();
         for (var i = 0; i < all.length; i++) {
             var k = all[i];
             if (!k || k === except) continue;
             var fam = familyOf(k);
             if (fam === -1) continue;
             var ts = entryTs(k);
-            if (own !== -1 && fam > own && ts >= stale) continue;
-            list.push({ key: k, fam: fam, ts: ts });
+            var stale = ts < now - keepFor(fam);
+            if (own !== -1 && fam > own && !stale) continue;
+            list.push({ key: k, fam: fam, ts: ts, stale: stale });
         }
         list.sort(function (a, b) {
-            var sa = a.ts < stale ? 0 : 1, sb = b.ts < stale ? 0 : 1;   // stale first
-            if (sa !== sb) return sa - sb;
+            if (a.stale !== b.stale) return a.stale ? -1 : 1;   // stale first
             if (a.fam !== b.fam) return a.fam - b.fam;
             return a.ts - b.ts;
         });
@@ -100,10 +108,11 @@ window.Store = (function () {
        (prewarm.js), so space is reclaimed before anything needs it rather than
        only when a write has already failed. */
     function sweep() {
-        var stale = Date.now() - STALE_MS, n = 0, all = keys();
+        var now = Date.now(), n = 0, all = keys();
         for (var i = 0; i < all.length; i++) {
-            if (!all[i] || familyOf(all[i]) === -1) continue;
-            if (entryTs(all[i]) < stale) { remove(all[i]); n++; }
+            var fam = all[i] ? familyOf(all[i]) : -1;
+            if (fam === -1) continue;
+            if (entryTs(all[i]) < now - keepFor(fam)) { remove(all[i]); n++; }
         }
         return n;
     }
@@ -179,11 +188,14 @@ window.Store = (function () {
         return write(key, '{"ts":' + Date.now() + ',' + raw.slice(head[0].length));
     }
 
-    /* Age of a cache entry in ms, or -1 when there isn't one. Used by the
-       diagnostics panel, which wants to report staleness without evicting. */
+    /* When a cache entry was saved (ms), or 0 when there isn't one; its age in
+       ms, or -1. Both read off the front of the entry without parsing it, and
+       neither evicts — for a caller deciding whether to refresh a list that
+       must stay usable meanwhile. */
+    function cacheTs(key) { return entryTs(key); }
     function cacheAge(key) {
-        var entry = get(key, null);
-        return (entry && typeof entry.ts === 'number') ? Date.now() - entry.ts : -1;
+        var ts = entryTs(key);
+        return ts ? Date.now() - ts : -1;
     }
 
     /* ── Housekeeping ─────────────────────────────────────────────────────── */
@@ -221,8 +233,8 @@ window.Store = (function () {
         get: get, set: set, remove: remove, removeAll: removeAll,
         getRaw: getRaw, setRaw: setRaw,
         cacheGet: cacheGet, cacheSet: cacheSet, cacheAge: cacheAge,
-        cacheEntry: cacheEntry, cacheTouch: cacheTouch,
-        DEFAULT_TTL: DEFAULT_TTL,
+        cacheEntry: cacheEntry, cacheTouch: cacheTouch, cacheTs: cacheTs,
+        DEFAULT_TTL: DEFAULT_TTL, LIST_KEEP_MS: LIST_KEEP_MS, LIST_FRESH_MS: LIST_FRESH_MS,
         keys: keys, bytesUsed: bytesUsed, removeByPrefix: removeByPrefix,
         sweep: sweep, clearCaches: clearCaches
     };

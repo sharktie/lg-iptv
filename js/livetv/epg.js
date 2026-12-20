@@ -104,8 +104,16 @@ function scheduleEpgWindowLoad(delay) {
     _epgLoadTimer = setTimeout(loadEPGForCurrentCategory, delay === undefined ? 250 : delay);
 }
 
+let _epgAwaitsShow = false;
+
 async function loadEPGForCurrentCategory() {
     if (epgBlocked) return;
+    /* Loaded behind Home (js/shell.js) and not opened yet: the rows have no
+       size, and the user may never come. The guide waits until they do. */
+    if (!Nav.wasShown("livetv")) {
+        if (!_epgAwaitsShow) { _epgAwaitsShow = true; Nav.whenShown("livetv", () => scheduleEpgWindowLoad(0)); }
+        return;
+    }
     const myKey  = ++epgLoadAbortKey;
     const needed = _epgWindowChannels().filter(ch => epgCache[ch.stream_id] === undefined);
     if (!needed.length) return;

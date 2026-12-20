@@ -40,7 +40,7 @@ function setupPip() {
             </div>
             <div id="fs-osd-bar-wrap"><div id="fs-osd-bar-fill"></div></div>
         </div>`;
-    document.getElementById("pip-wrap").appendChild(osd);
+    LIVE_WRAP.appendChild(osd);
 }
 
 // Fullscreen — ONE implementation for every webOS version: a pure-CSS overlay.

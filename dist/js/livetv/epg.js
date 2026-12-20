@@ -118,6 +118,7 @@ function scheduleEpgWindowLoad(delay) {
   clearTimeout(_epgLoadTimer);
   _epgLoadTimer = setTimeout(loadEPGForCurrentCategory, delay === undefined ? 250 : delay);
 }
+var _epgAwaitsShow = false;
 function loadEPGForCurrentCategory() {
   return _loadEPGForCurrentCategory.apply(this, arguments);
 } // ── Timeline ──────────────────────────────────────────────────────────────────
@@ -133,34 +134,46 @@ function _loadEPGForCurrentCategory() {
           }
           return _context2.a(2);
         case 1:
+          if (Nav.wasShown("livetv")) {
+            _context2.n = 2;
+            break;
+          }
+          if (!_epgAwaitsShow) {
+            _epgAwaitsShow = true;
+            Nav.whenShown("livetv", function () {
+              return scheduleEpgWindowLoad(0);
+            });
+          }
+          return _context2.a(2);
+        case 2:
           myKey = ++epgLoadAbortKey;
           needed = _epgWindowChannels().filter(function (ch) {
             return epgCache[ch.stream_id] === undefined;
           });
           if (needed.length) {
-            _context2.n = 2;
+            _context2.n = 3;
             break;
           }
           return _context2.a(2);
-        case 2:
+        case 3:
           needed.forEach(function (ch) {
             epgCache[ch.stream_id] = null;
           });
-          _context2.p = 3;
+          _context2.p = 4;
           BATCH = 4;
           i = 0;
-        case 4:
+        case 5:
           if (!(i < needed.length)) {
-            _context2.n = 9;
+            _context2.n = 10;
             break;
           }
           if (!(epgLoadAbortKey !== myKey || epgBlocked)) {
-            _context2.n = 5;
+            _context2.n = 6;
             break;
           }
           return _context2.a(2);
-        case 5:
-          _context2.n = 6;
+        case 6:
+          _context2.n = 7;
           return Promise.all(needed.slice(i, i + BATCH).map(/*#__PURE__*/function () {
             var _ref = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(ch) {
               var _t, _t2;
@@ -215,24 +228,24 @@ function _loadEPGForCurrentCategory() {
               return _ref.apply(this, arguments);
             };
           }()));
-        case 6:
+        case 7:
           if (!(epgLoadAbortKey !== myKey || epgBlocked)) {
-            _context2.n = 7;
+            _context2.n = 8;
             break;
           }
           return _context2.a(2);
-        case 7:
+        case 8:
           needed.slice(i, i + BATCH).forEach(function (ch) {
             return patchEpgStrip(ch.stream_id);
           });
-        case 8:
-          i += BATCH;
-          _context2.n = 4;
-          break;
         case 9:
-          scheduleEpgSave();
+          i += BATCH;
+          _context2.n = 5;
+          break;
         case 10:
-          _context2.p = 10;
+          scheduleEpgSave();
+        case 11:
+          _context2.p = 11;
           /* Covers every exit: the two aborts above, an epgBlocked bail inside a
              batch, a throw, and the normal finish (where nothing is left null).
              A superseding call computed its own list while these were still
@@ -241,11 +254,11 @@ function _loadEPGForCurrentCategory() {
           if (releaseInFlightEpg(needed) && !epgBlocked && epgLoadAbortKey !== myKey) {
             scheduleEpgWindowLoad();
           }
-          return _context2.f(10);
-        case 11:
+          return _context2.f(11);
+        case 12:
           return _context2.a(2);
       }
-    }, _callee2, null, [[3,, 10, 11]]);
+    }, _callee2, null, [[4,, 11, 12]]);
   }));
   return _loadEPGForCurrentCategory.apply(this, arguments);
 }

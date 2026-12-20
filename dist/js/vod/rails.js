@@ -92,46 +92,80 @@ function fillRail(rail) {
     sk.className = 'vod-card vod-skeleton';
     track.appendChild(sk);
   }
-  fetchCachedList(ck, url, type === 'series' ? Models.series : Models.movie).then(function (data) {
-    track.innerHTML = '';
-    var items = Array.isArray(data) ? data : [];
-    if (!items.length) {
-      rail.parentNode && rail.parentNode.removeChild(rail);
-      return;
-    }
-    var n = Math.min(items.length, RAIL_CAP);
-    var frag = document.createDocumentFragment();
-    for (var i = 0; i < n; i++) frag.appendChild(makeCard(items[i], type));
-    /* Only worth offering when it leads somewhere new — a category of
-       exactly 12 would give a "see all" that shows the same 12. */
-    if (items.length > n) {
-      frag.appendChild(makeMoreCard(rail.querySelector('.vod-rail-title').textContent, type, catId, items.length));
-    }
-    track.appendChild(frag);
-    /* If the user is already sitting on this rail, paint focus now that
-       cards exist (lazy load may finish after they navigated here). */
-    if (zone === 'rails' && railEls()[railIndex] === rail) paintRailFocus();
+  fetchCachedList(ck, url, type === 'series' ? Models.series : Models.movie, function (fresh) {
+    /* A newer list arrived behind the saved one: drawn, unless the user
+       is on this rail — then it waits for the next visit. */
+    if (!rail.parentNode || zone === 'rails' && railEls()[railIndex] === rail) return;
+    drawRail(rail, fresh, type, catId);
+  }).then(function (data) {
+    drawRail(rail, data, type, catId);
   }).catch(function () {
     rail.parentNode && rail.parentNode.removeChild(rail);
   });
 }
+function drawRail(rail, data, type, catId) {
+  var track = rail.querySelector('.vod-rail-track');
+  track.innerHTML = '';
+  var items = Array.isArray(data) ? data : [];
+  if (!items.length) {
+    rail.parentNode && rail.parentNode.removeChild(rail);
+    return;
+  }
+  var n = Math.min(items.length, RAIL_CAP);
+  var frag = document.createDocumentFragment();
+  for (var i = 0; i < n; i++) frag.appendChild(makeCard(items[i], type));
+  /* Only worth offering when it leads somewhere new — a category of
+     exactly 12 would give a "see all" that shows the same 12. */
+  if (items.length > n) {
+    frag.appendChild(makeMoreCard(rail.querySelector('.vod-rail-title').textContent, type, catId, items.length));
+  }
+  track.appendChild(frag);
+  /* If the user is already sitting on this rail, paint focus now that
+     cards exist (lazy load may finish after they navigated here). */
+  if (zone === 'rails' && railEls()[railIndex] === rail) paintRailFocus();
+}
+function continueRail() {
+  var cw = continueWatching();
+  if (!cw.length) return null;
+  var rail = makeRail('Continue Watching', '', '');
+  rail.dataset.loaded = '1';
+  rail.dataset.keep = '1';
+  rail.dataset.cw = '1';
+  var track = rail.querySelector('.vod-rail-track');
+  cw.forEach(function (e) {
+    track.appendChild(makeCard(e, 'progress'));
+  });
+  return rail;
+}
+
+/* Continue Watching again from what the player saved: VOD shown again after
+   the player, as a screen of index.html (js/shell.js), rather than loaded
+   anew. The rail the user was on stays the one they are on. */
+function refreshContinueWatching() {
+  var rails = railEls();
+  if (!rails.length) return; // not drawn yet: renderRails will
+  var old = rails[0].dataset.cw === '1' ? rails[0] : null;
+  var rail = continueRail();
+  if (old && rail) {
+    if (railIndex === 0) cardIndex = 0; // its order changes: the title just played comes first
+    elRails.replaceChild(rail, old);
+  } else if (rail) {
+    elRails.insertBefore(rail, elRails.firstChild);
+    railIndex++;
+  } else if (old) {
+    elRails.removeChild(old);
+    if (railIndex > 0) railIndex--;else cardIndex = 0;
+  }
+}
+Nav.onEnter('vod', refreshContinueWatching);
 function renderRails() {
   elRails.innerHTML = '';
   railIndex = 0;
   cardIndex = 0;
 
   // Continue Watching first (never recycled)
-  var cw = continueWatching();
-  if (cw.length) {
-    var cwRail = makeRail('Continue Watching', '', '');
-    cwRail.dataset.loaded = '1';
-    cwRail.dataset.keep = '1';
-    var track = cwRail.querySelector('.vod-rail-track');
-    cw.forEach(function (e) {
-      track.appendChild(makeCard(e, 'progress'));
-    });
-    elRails.appendChild(cwRail);
-  }
+  var cwRail = continueRail();
+  if (cwRail) elRails.appendChild(cwRail);
 
   // My List (saved titles, both types)
   var wl = loadWatchlist();

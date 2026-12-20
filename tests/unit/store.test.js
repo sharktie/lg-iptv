@@ -20,7 +20,7 @@ test('a cache write that hits the quota evicts stale and cheaper caches first', 
     s.Store.set('iptv_profiles', [{ id: 'a' }]);
     s.localStorage.setItem('vod_content_x_movie_1', entry(1000, 600));
     s.localStorage.setItem('iptv_epg_v2:xt:1', entry(500, 600));
-    s.localStorage.setItem('vod_content_x_movie_2', entry(100 * 3600e3, 300));
+    s.localStorage.setItem('vod_content_x_movie_2', entry(8 * 24 * 3600e3, 300));   // past the week lists are kept
     assert.equal(s.Store.cacheSet('iptv_ch_v2', 'd'.repeat(900)), true);
     assert.equal(s.localStorage.getItem('vod_content_x_movie_2'), null, 'stale entry goes first');
     assert.deepEqual(plain(s.Store.get('iptv_profiles')), [{ id: 'a' }], 'user data is never evicted');
@@ -76,4 +76,37 @@ test('cacheTouch leaves anything it does not recognise as a cache entry alone', 
     s.localStorage.setItem('iptv_ch_v2', '{"data":[1],"ts":5}');
     assert.equal(s.Store.cacheTouch('iptv_ch_v2'), false);
     assert.equal(s.localStorage.getItem('iptv_ch_v2'), '{"data":[1],"ts":5}');
+});
+
+/* Lists are shown straight away and refreshed behind, so a saved one is worth
+   a week; guide data is worth a day. */
+test('the sweep keeps a saved list for a week and guide data for a day', () => {
+    const s = store(1e6);
+    const day = 24 * 3600e3;
+    s.localStorage.setItem('iptv_ch_v2', entry(3 * day, 10));
+    s.localStorage.setItem('vod_cats_movie_x', entry(6 * day, 10));
+    s.localStorage.setItem('vod_content_x_movie_1', entry(8 * day, 10));
+    s.localStorage.setItem('iptv_epg_v2:xt:1', entry(27 * 3600e3, 10));
+    s.localStorage.setItem('iptv_epg_v2:xt:2', entry(2 * 3600e3, 10));
+    s.Store.set('iptv_profiles', [{ id: 'a' }]);
+    assert.equal(s.Store.sweep(), 2);
+    for (const k of ['iptv_ch_v2', 'vod_cats_movie_x', 'iptv_epg_v2:xt:2', 'iptv_profiles']) assert.ok(s.localStorage.getItem(k), k);
+    for (const k of ['vod_content_x_movie_1', 'iptv_epg_v2:xt:1']) assert.equal(s.localStorage.getItem(k), null, k);
+});
+
+test('a channel list saved days ago still cannot be pushed out by a guide', () => {
+    const s = store(2000);
+    s.localStorage.setItem('iptv_ch_v2', entry(3 * 24 * 3600e3, 900));
+    assert.equal(s.Store.cacheSet('iptv_epg_v2:xt:2', 'e'.repeat(1500)), false);
+    assert.ok(s.localStorage.getItem('iptv_ch_v2'));
+});
+
+test('cacheTs and cacheAge read the age without parsing or evicting', () => {
+    const s = store(1e6);
+    assert.equal(s.Store.cacheTs('iptv_ch_v2'), 0);
+    assert.equal(s.Store.cacheAge('iptv_ch_v2'), -1);
+    s.localStorage.setItem('iptv_ch_v2', entry(30 * 24 * 3600e3, 10));      // older than anything is kept
+    assert.ok(Math.abs(s.Store.cacheAge('iptv_ch_v2') - 30 * 24 * 3600e3) < 5000);
+    assert.ok(s.Store.cacheTs('iptv_ch_v2') > 0);
+    assert.ok(s.localStorage.getItem('iptv_ch_v2'), 'still there');
 });

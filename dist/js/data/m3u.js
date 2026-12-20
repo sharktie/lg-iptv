@@ -20,7 +20,6 @@ function _asyncToGenerator(n) { return function () { var t = this, e = arguments
    loading from cache for up to four hours after the change. */
 var M3U_CACHE_PREFIX = "iptv_m3u_v2:";
 var M3U_CACHE_LEGACY = "iptv_m3u_v1";
-var M3U_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 var M3U_TIMEOUT_MS = 45000; // a 20 000-channel playlist is several MB
 
 /* The active profile's playlist. Read from the profile itself — the separate
@@ -51,7 +50,7 @@ function _m3uCacheKey(url) {
    put back on the way out. */
 function m3uLoadCache(url) {
   Store.remove(M3U_CACHE_LEGACY);
-  var entry = Store.cacheEntry(_m3uCacheKey(url), M3U_TTL_MS);
+  var entry = Store.cacheEntry(_m3uCacheKey(url), Store.LIST_KEEP_MS); // shown at once, refreshed behind
   var hit = entry && entry.data;
   if (!hit || !Array.isArray(hit.channels) || !hit.channels.length) return null;
   return {

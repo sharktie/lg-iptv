@@ -3,7 +3,7 @@
    is visible and takes keys; the player and Settings are still pages. */
 'use strict';
 
-const { test, expect, seed, withProfile, xtreamProfile, press, KEY, expectPlaying, resetPanel, panelStats } = require('./helpers');
+const { test, expect, seed, withProfile, xtreamProfile, m3uProfile, press, KEY, expectPlaying, resetPanel, panelStats } = require('./helpers');
 
 /* Home, with a marker that only survives while this stays one document. */
 async function home(page) {
@@ -81,26 +81,136 @@ test('only the screen in front takes keys, and VOD comes back where it was', asy
     await expect(page.locator('.vod-card.tv-focus-visible')).toHaveText(focused);
 });
 
-test('the player is a page of its own, and BACK from it lands on VOD again', async ({ page }) => {
-    await home(page);
+/* The player is a screen of the page too: opened with the title in its
+   address, as the page was, and BACK goes to the screen it came from, as that
+   was left. Its video is its own — Live TV's #player may be in the page too,
+   and ahead of it — so these look inside .vp-wrap. */
+const FILM = '.vp-wrap #player';
+
+async function playFirstFilm(page) {                                // from Home
     await press(page, KEY.RIGHT);
     await press(page, KEY.ENTER);                                   // VOD
     await expect(firstCard(page)).toBeVisible();
     await press(page, KEY.RIGHT);
-    await press(page, KEY.ENTER);                                   // detail
+    await press(page, KEY.ENTER);                                   // Movie 1-1's detail
     await expect(page.locator('#vod-detail')).toBeVisible();
     await press(page, KEY.ENTER);                                   // Play
-    await page.waitForURL(/\/pages\/player\.html\?/);
-    await expectPlaying(page);
+}
+const filmSrc = page => page.$eval(FILM, v => decodeURIComponent(v.currentSrc || v.getAttribute('src') || ''));
+/* The player is on screen — up to 2 s after OK, while VOD looks for subtitles
+   files — and playing. */
+async function expectFilm(page) {
+    await expect(page.locator('.vp-wrap')).toBeVisible({ timeout: 15000 });
+    await expectPlaying(page, FILM);
+}
+
+test('the player is a screen too: BACK goes to the film it played, which plays again', async ({ page }) => {
+    await home(page);
+    await playFirstFilm(page);
+    await expectFilm(page);
+    expect(await filmSrc(page)).toContain('/5101.mkv');
+    await expect(page.locator('#vod-detail')).toBeHidden();
+    expect(page.url()).toMatch(/\/index\.html#vod$/);                // not #player: reloaded, the app opens VOD
+    expect(await samePage(page)).toBe(true);
+    await page.evaluate(() => Store.set('vod_progress', { 'm:5101': {   // as if watched for two minutes
+        key: 'm:5101', type: 'movie', id: 5101, ext: 'mkv', name: 'Movie 1-1', icon: '', pos: 120, dur: 600, ts: Date.now() } }));
 
     await press(page, KEY.BACK);
-    await page.waitForURL(/\/index\.html#vod$/);
-    await expect(firstCard(page)).toBeVisible();
-    await expect(page.locator('#home')).toBeHidden();
+    await expect(page.locator('#vod-detail')).toBeVisible();        // where it was left…
+    await expect(page.locator('#vod-play-label')).toHaveText('Resume');   // …with what the player saved
+    expect(await page.$eval(FILM, v => v.paused && !v.getAttribute('src'))).toBe(true);   // the decoder handed back
+    await expect(page.locator('.vp-wrap')).toBeHidden();
+
+    await press(page, KEY.ENTER);                                   // Resume: a second play from the same detail
+    await expectFilm(page);
+    expect(await page.locator('#skip-pill, #player-note').count()).toBeLessThan(2);
+    await press(page, KEY.BACK);
+    await expect(page.locator('#vod-detail')).toBeVisible();
+    await press(page, KEY.BACK);                                    // detail → rails: Continue Watching now leads
+    await expect(page.locator('.vod-rail').first().locator('.vod-rail-title')).toContainText('Continue Watching');
     await press(page, KEY.BACK);                                    // rails → sidebar
     await press(page, KEY.BACK);                                    // → Home, in this page
     await expect(page.locator('#home')).toBeVisible();
     expect(page.url()).toMatch(/\/index\.html$/);
+    expect(await samePage(page)).toBe(true);
+});
+
+test('Live TV and the player each play on their own video, whichever opened first', async ({ page }) => {
+    await home(page);
+    await playFirstFilm(page);                                      // the player's code first, before Live TV's
+    await expectFilm(page);
+    await press(page, KEY.BACK);
+    await press(page, KEY.BACK);
+    await press(page, KEY.BACK);
+    await press(page, KEY.BACK);
+    await expect(page.locator('#home')).toBeVisible();
+    await press(page, KEY.LEFT);
+    await press(page, KEY.ENTER);                                   // Live TV
+    await expect(page.locator('#status')).toHaveText(/\d+ channels/);
+    await press(page, KEY.ENTER);                                   // a channel
+    await expectPlaying(page);                                      // #player: Live TV's, the first in the page
+    expect(await page.$eval('#player', v => !v.closest('.vp-wrap'))).toBe(true);
+    await expect(page.locator('#pip-wrap:not(.vp-wrap) #player-msg')).toBeHidden();
+
+    await press(page, KEY.BACK);                                    // Home
+    await playFirstFilm(page);
+    await expectFilm(page);
+    expect(await page.$eval('#player', v => v.paused)).toBe(true);  // Live TV's, still stopped
+    await press(page, KEY.BACK);
+    await press(page, KEY.BACK);
+    await press(page, KEY.BACK);
+    await press(page, KEY.BACK);
+    await press(page, KEY.LEFT);
+    await press(page, KEY.ENTER);                                   // Live TV, playing its channel again
+    await expectPlaying(page);
+    expect(await page.$eval(FILM, v => v.paused)).toBe(true);
+    expect(await samePage(page)).toBe(true);
+});
+
+test('Next episode plays on in the player, and BACK still goes to the series', async ({ page }) => {
+    await home(page);
+    await press(page, KEY.RIGHT);
+    await press(page, KEY.ENTER);                                   // VOD
+    await expect(firstCard(page)).toBeVisible();
+    await page.evaluate(() => loadType('series'));
+    await expect(firstCard(page)).toBeVisible();
+    await press(page, KEY.RIGHT);
+    await press(page, KEY.ENTER);                                   // Test Series
+    await expect(page.locator('#vod-episode-list .vod-ep-row')).toHaveCount(3);
+    await page.locator('#vod-episode-list .vod-ep-row').first().click();
+    await expectFilm(page);
+    expect(await filmSrc(page)).toContain('/7001.mkv');
+    await expect(page.locator('#ctrl-next')).toBeVisible();
+    await page.click('#ctrl-next');
+    await expect.poll(() => filmSrc(page)).toContain('/7002.mkv');
+    await expectFilm(page);
+    await expect(page.locator('#player-title')).toContainText('Episode 2');
+    await press(page, KEY.BACK);
+    await expect(page.locator('#vod-episode-list .vod-ep-row')).toHaveCount(3);
+    await expect(page.locator('.vp-wrap')).toBeHidden();
+    expect(await samePage(page)).toBe(true);
+});
+
+test('a programme played from Catch-up goes BACK to Catch-up as it was', async ({ page }) => {
+    await withProfile(page, xtreamProfile());
+    await page.goto('/index.html#catchup');
+    await page.reload();                                            // a hash change alone isn't a load
+    await expect(page.locator('#cu-status')).toHaveText('24 channels');
+    await page.locator('.cu-section-hdr', { hasText: 'News, UK' }).click();
+    await page.locator('.cu-ch-row').first().click();
+    await expect(page.locator('#cu-programme-list')).toContainText('Show 0 on 1000');
+    await page.evaluate(() => { window.__samePage = true; });
+    await page.locator('.cu-prog-row').first().click();
+    await expect(page.locator('.vp-wrap')).toBeVisible();
+    await expect(page.locator('#player-title')).toContainText('Show 0 on 1000');
+    await expect(page.locator('#cu-programme-list')).toBeHidden();
+    await press(page, KEY.BACK);
+    await expect(page.locator('#cu-programme-list')).toContainText('Show 0 on 1000');
+    await expect(page.locator('.vp-wrap')).toBeHidden();
+    expect(page.url()).toMatch(/#catchup$/);
+    await page.locator('.cu-prog-row').first().click();             // and again
+    await expect(page.locator('.vp-wrap')).toBeVisible();
+    expect(await samePage(page)).toBe(true);
 });
 
 test('index.html#catchup starts on Catch-up', async ({ page }) => {
@@ -221,4 +331,138 @@ test("Live TV opened before Home's prefetch starts: the prefetch stays away", as
     await page.waitForTimeout(1000);
     expect(list.requests).toBe(1);
     expect((await panelStats(page)).liveLists).toBe(1);
+});
+
+/* A list saved days ago is shown by Live TV while it is refreshed. Home's
+   prefetch replaces it — and used to delete it first (a cache read past its
+   lifetime evicts), so a failed download left nothing to show. */
+test("Home's prefetch failing leaves a list saved days ago for Live TV", async ({ page }) => {
+    await withProfile(page, xtreamProfile());
+    await page.goto('/pages/livetv.html');
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await page.evaluate(() => {
+        const e = JSON.parse(localStorage.getItem('iptv_ch_v2'));
+        e.ts -= 2 * 24 * 3600e3;
+        localStorage.setItem('iptv_ch_v2', JSON.stringify(e));
+    });
+    let tries = 0;
+    await page.route(/action=get_live_streams/, route => { tries++; return route.abort(); });
+    await page.goto('/index.html');
+    await expect(page.locator('#tile-livetv')).toHaveClass(/tv-focus-visible/);
+    await expect.poll(() => tries, { timeout: 10000 }).toBeGreaterThan(0);        // the prefetch tried
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => !!localStorage.getItem('iptv_ch_v2'))).toBe(true);
+    await press(page, KEY.ENTER);
+    await expect(page.locator('#channel-list .tl-row').first()).toBeVisible();
+    await expect(page.locator('#status')).toHaveText('120 channels (cached)');
+});
+
+/* Live TV is loaded behind Home once the remote has been still for a moment
+   (js/prewarm.js), so opening it only has to show it. Until it is opened it
+   downloads nothing: not its list, not the guide. */
+const behindHome = page => page.evaluate(() => !!(window.Shell && Shell.loaded('livetv')));
+const timings = page => page.evaluate(() => Object.keys(Store.get(UIScale.TIMING_KEY, null) || {}));
+
+test('Live TV loads behind a still Home, downloads nothing until opened, then opens at once', async ({ page }) => {
+    await withProfile(page, xtreamProfile());
+    await page.goto('/pages/livetv.html');                         // a list saved…
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await page.goto('/appinfo.json');                               // that page's guide downloads stop here
+    await page.evaluate(() => {                                     // …half an hour ago: refreshed once opened
+        const e = JSON.parse(localStorage.getItem('iptv_ch_v2'));
+        e.ts -= 30 * 60e3;
+        localStorage.setItem('iptv_ch_v2', JSON.stringify(e));
+        Object.keys(localStorage).filter(k => k.indexOf('iptv_epg_v2') === 0).forEach(k => localStorage.removeItem(k));
+        localStorage.removeItem('iptv_page_timings');                 // UIScale.TIMING_KEY
+    });
+    await resetPanel(page);
+    await page.goto('/index.html');                                 // not home(): that empties storage
+    await expect(page.locator('#tile-livetv')).toHaveClass(/tv-focus-visible/);
+    await page.evaluate(() => { window.__samePage = true; });
+    await expect.poll(() => behindHome(page), { timeout: 10000 }).toBe(true);
+    await expect(page.locator('#channel-list .tl-row').first()).toBeAttached();   // drawn, out of sight
+    await expect(page.locator('#channel-list')).toBeHidden();
+    await expect(page.locator('#home')).toBeVisible();
+    await page.waitForTimeout(1500);
+    let stats = await panelStats(page);
+    expect([stats.liveLists, stats.epg, stats.logins]).toEqual([0, 0, 0]);
+
+    await press(page, KEY.ENTER);
+    await expect(page.locator('.tl-row[data-sid="1000"] .tl-col1')).toHaveClass(/tv-focus-visible/);
+    await expect(page.locator('#status')).toHaveText('120 channels');          // refreshed behind it
+    await expect.poll(async () => (await panelStats(page)).epg).toBeGreaterThan(0);   // the guide, now
+    stats = await panelStats(page);
+    expect(stats.liveLists).toBe(1);
+    expect(await timings(page)).toContain('#livetv loaded behind Home');
+    await press(page, KEY.ENTER);
+    await expectPlaying(page);
+    expect(await samePage(page)).toBe(true);
+});
+
+test("Live TV loaded behind Home before anything was saved uses the list Home's prefetch saved", async ({ page }) => {
+    await home(page);
+    await expect.poll(() => behindHome(page), { timeout: 10000 }).toBe(true);
+    await expect(page.locator('#channel-list')).toBeAttached();
+    await expect.poll(() => page.evaluate(() => !!localStorage.getItem('iptv_ch_v2')), { timeout: 10000 }).toBe(true);
+    await press(page, KEY.RIGHT);                                   // Home still has the keys…
+    await expect(page.locator('#tile-livetv')).not.toHaveClass(/tv-focus-visible/);
+    await press(page, KEY.LEFT);
+    await expect(page.locator('#tile-livetv')).toHaveClass(/tv-focus-visible/);
+    await press(page, KEY.ENTER);                                   // …and the tile opens Live TV
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await expect(page.locator('.tl-row[data-sid="1000"] .tl-col1')).toHaveClass(/tv-focus-visible/);
+    await page.waitForTimeout(800);
+    expect((await panelStats(page)).liveLists).toBe(1);             // the prefetch's download only
+});
+
+test('Live TV is not loaded behind Home while the remote is in use', async ({ page }) => {
+    await home(page);
+    for (let i = 0; i < 8; i++) {                                   // ~3.5 s of moving between tiles
+        await press(page, i % 2 ? KEY.LEFT : KEY.RIGHT);
+        await page.waitForTimeout(320);
+    }
+    expect(await behindHome(page)).toBe(false);
+    await expect.poll(() => behindHome(page), { timeout: 8000 }).toBe(true);   // then still for 2.5 s
+});
+
+test('Live TV opened while it is still loading behind Home', async ({ page }) => {
+    let release;
+    const held = new Promise(r => { release = r; });
+    await page.route(/\/bundles\/livetv\.js/, async route => { await held; await route.continue(); });
+    await home(page);
+    await expect(page.locator('#channel-list')).toBeAttached({ timeout: 10000 });   // its page is in, its code isn't
+    await press(page, KEY.ENTER);
+    await expect(page.locator('#channel-list-wrap')).toBeVisible();
+    release();
+    await expect(page.locator('#status')).toHaveText('120 channels');
+    await expect(page.locator('.tl-row[data-sid="1000"] .tl-col1')).toHaveClass(/tv-focus-visible/);
+    await press(page, KEY.ENTER);
+    await expectPlaying(page);
+    expect(await timings(page)).toContain('#livetv');
+    await press(page, KEY.BACK);
+    await expect(page.locator('#home')).toBeVisible();
+    await press(page, KEY.ENTER);
+    await expect(page.locator('#channel-list')).toBeVisible();
+    expect(await timings(page)).not.toContain('#livetv loaded behind Home');
+});
+
+test('an M3U playlist is not downloaded behind Home', async ({ page }) => {
+    await withProfile(page, m3uProfile());
+    await resetPanel(page);
+    await page.goto('/index.html');
+    await expect.poll(() => behindHome(page), { timeout: 10000 }).toBe(true);
+    await page.waitForTimeout(2500);
+    expect((await panelStats(page)).playlists).toBe(0);
+    await press(page, KEY.ENTER);
+    await expect(page.locator('#channel-list .tl-row').first()).toBeVisible();
+    await expect(page.locator('#status')).toHaveText(/^\d+ channels$/);
+    expect((await panelStats(page)).playlists).toBe(1);
+});
+
+test('nothing is loaded behind Home with Screens set to "load each time"', async ({ page }) => {
+    const profile = xtreamProfile();
+    await seed(page, { iptv_profiles: [profile], iptv_active_profile: profile.id, iptv_keep_screens: 0 });
+    await page.goto('/index.html');
+    await page.waitForTimeout(4000);
+    await expect(page.locator('#channel-list')).toHaveCount(0);
 });

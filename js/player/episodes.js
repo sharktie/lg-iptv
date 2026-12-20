@@ -99,6 +99,10 @@ window.Episodes = (function () {
     var _resolvedIndex = -1;
     var _onReady = null;
     var _fetching = false;
+    /* Bumped for each title (init) and when it ends (reset): the film player
+       is a screen of index.html, and a season looked up for the title before
+       must not become this one's. */
+    var _gen = 0;
     var _why = '';        // why there is (or isn't) a next episode
 
     function playlist() {
@@ -157,9 +161,11 @@ window.Episodes = (function () {
         _fetching = true;
         _why = 'looking up season ' + _meta.season + ' of series ' + _meta.series_id;
 
+        var gen = _gen;
         Net.json(Config.apiUrl(cfg, 'action=get_series_info&series_id=' +
                  encodeURIComponent(_meta.series_id)), { timeout: 12000 })
             .then(function (data) {
+                if (gen !== _gen) return;
                 var eps = (data && data.episodes) || {};
                 var season = String(_meta.season);
                 var list = eps[season] || eps[Number(season)] || null;
@@ -202,9 +208,18 @@ window.Episodes = (function () {
                 settle();
             })
             ['catch'](function (err) {
+                if (gen !== _gen) return;
                 _why = 'season lookup failed: ' + ((err && err.message) || 'network error');
                 settle();
             });
+    }
+
+    /* The title has ended: a lookup still under way is dropped. */
+    function reset() {
+        _gen++;
+        _fetching = false;
+        _onPlay = null;
+        _onReady = null;
     }
 
     function nextEntry() {
@@ -287,6 +302,7 @@ window.Episodes = (function () {
     }
 
     function init(opts) {
+        _gen++;
         _meta    = opts.meta || null;
         _metaNote = opts.metaNote || '';
         _video   = opts.video || null;
@@ -326,7 +342,7 @@ window.Episodes = (function () {
         INTRO_KEY: INTRO_KEY,
         AUTONEXT_SEC: AUTONEXT_SEC,
         DEFAULT_INTRO_SKIP: DEFAULT_INTRO_SKIP,
-        init: init, resolving: resolving, describe: describe,
+        init: init, reset: reset, resolving: resolving, describe: describe,
         hasNext: hasNext, nextEntry: nextEntry, currentSubs: currentSubs, nextLabel: nextLabel, playNext: playNext,
         introVisible: introVisible, skipIntro: skipIntro,
         forgetIntro: forgetIntro, hasLearnedIntro: hasLearnedIntro,
