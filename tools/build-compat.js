@@ -58,6 +58,13 @@ const MODULES = [
     'web.dom-collections.for-each', 'web.dom-collections.iterator'
 ];
 
+/* The builder reads a module name as a prefix: 'es.map' would also bring in
+   es.map.group-by, es.map.get-or-insert and the rest — 36 proposals and
+   additions in all that neither the app nor hls.js calls, parsed on every page
+   on the oldest TVs. Anchored, each name means that module alone (plus what
+   it depends on inside core-js). */
+const EXACT = MODULES.map(function (m) { return new RegExp('^' + m.replace(/[.\-]/g, '\\$&') + '$'); });
+
 const VENDOR = [
     'whatwg-fetch/dist/fetch.umd.js',
     // After whatwg-fetch: it only installs when a fetch exists to wrap.
@@ -70,7 +77,7 @@ function version(pkg) {
 
 async function build() {
     const coreJs = await builder({
-        modules: MODULES,
+        modules: EXACT,
         targets: TARGETS,
         format: 'bundle',
         summary: { console: { size: false, modules: false } }
@@ -95,7 +102,29 @@ async function build() {
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, out);
     console.log('build-compat: ' + MODULES.length + ' core-js modules + ' + VENDOR.length +
-                ' libraries → dist/js/vendor/compat.js (' + Math.round(out.length / 1024) + ' KB)');
+                ' libraries → dist/js/vendor/compat.js (' + Math.round(out.length / 1024) + ' KB), ' +
+                'loaded on TVs below Chromium ' + checkBootCutoff() + ' or where a feature is missing');
+}
+
+/* assets/boot.js skips the bundle from Chromium COMPAT_NATIVE_FROM on, when
+   the features it checks are present. That is only safe while every module
+   above is native and spec-compliant by then, by core-js's own data — so a
+   module added later that a newer Chromium lacks fails the build here instead
+   of quietly leaving those TVs without it. */
+function checkBootCutoff() {
+    const compatData = require(require.resolve('core-js-compat', { paths: [path.dirname(require.resolve('core-js-builder'))] }));
+    let needed = 0;
+    for (let v = 38; v <= 200; v++) {
+        if (compatData({ modules: EXACT, targets: { chrome: String(v) } }).list.length) needed = v;
+    }
+    const boot = fs.readFileSync(path.join(ROOT, 'assets', 'boot.js'), 'utf8');
+    const m = /var COMPAT_NATIVE_FROM = (\d+);/.exec(boot);
+    if (!m) throw new Error('assets/boot.js: COMPAT_NATIVE_FROM not found');
+    if (+m[1] <= needed) {
+        throw new Error('assets/boot.js skips compat.js from Chromium ' + m[1] + ', but core-js still has to patch ' +
+                        'Chromium ' + needed + ' for these modules: raise COMPAT_NATIVE_FROM to ' + (needed + 1));
+    }
+    return +m[1];
 }
 
 build().catch(function (err) { console.error(err); process.exit(1); });

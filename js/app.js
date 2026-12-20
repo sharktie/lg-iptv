@@ -88,7 +88,7 @@ async function _initAppXtream(setStatus) {
 
     if (!cfg?.server_url) {
         setStatus("No server configured — redirecting to Settings…", false);
-        setTimeout(() => { window.location.href = "../pages/settings.html"; }, 1800);
+        setTimeout(() => { if (Nav.active("livetv")) Nav.go("../pages/settings.html"); }, 1800);
         return;
     }
 
@@ -257,6 +257,35 @@ function channelStep(delta) {
     const ch = _vsChannels[idx];
     if (ch) { selectChannel(ch); tvFocusRow(idx); }
 }
+
+
+// ── As a screen of index.html ─────────────────────────────────────────────────
+// js/shell.js hides Live TV instead of unloading it. Hidden, it gives the video
+// decoder back — a stream left playing keeps one of the TV's few decode
+// pipelines and, on webOS 5 and below, a hardware video plane behind whatever
+// screen is in front — and closes everything that would take keys. Shown
+// again, it plays the channel it was playing.
+
+let _resumeChannel = null;
+
+Nav.onLeave("livetv", () => {
+    // Closing the grid hands its channel back to the preview, which starts it…
+    if (typeof Multiview !== "undefined" && Multiview.isOpen()) Multiview.close();
+    if (typeof ChannelNumbers !== "undefined") ChannelNumbers.cancel();
+    closeContextMenus();
+    closeAssignPanels();
+    document.querySelectorAll(".modal-overlay").forEach(m => m.remove());
+    if (isFullscreen()) toggleFullscreen();
+    // …so this comes last.
+    _resumeChannel = currentChannel;
+    try { player.stop(); } catch (_) {}
+});
+
+Nav.onEnter("livetv", () => {
+    refreshVirtualScroll();
+    _restoreZoneFocus();
+    if (_resumeChannel) selectChannel(_resumeChannel);
+});
 
 
 // ── Bootstrap ─────────────────────────────────────────────────────────────────

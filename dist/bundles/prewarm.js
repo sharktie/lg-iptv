@@ -1,0 +1,3 @@
+/* prewarm: prewarm — built by tools/build-bundles.js */
+"use strict";!function(){var e="iptv_ch_v2";setTimeout(function(){try{Store.sweep()}catch(e){}!function(){if("xtream"===Config.sourceType()&&!Store.cacheGet(e,144e5)){var t=Config.resolve();t&&"m3u"!==t.type&&t.server_url&&Promise.all([Net.json(Config.apiUrl(t,"action=get_live_streams"),{timeout:2e4}),Net.json(Config.apiUrl(t,"action=get_live_categories"),{timeout:2e4})]).then(function(t){var r=t[0],o=t[1];Array.isArray(r)&&r.length&&(Array.isArray(o)||(o=[]),Store.cacheSet(e,r.map(function(e){return Models.cachedChannel(e)})),Store.cacheSet("iptv_cat_v2",o.map(function(e){return Models.category(e)})))}).catch(function(){})}}()},4e3)}();
+//# sourceMappingURL=../maps/prewarm.js.map

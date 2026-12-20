@@ -29,10 +29,11 @@ function _setFocus(id) {
 }
 
 function _navigate(id) {
-    window.location.href = PAGES[id];
+    Nav.go(PAGES[id]);
 }
 
 function _handleKey(e) {
+    if (!Nav.active("home")) return;   // another screen of index.html is in front
     const kc = Dom.keyCode(e);
 
     if (kc === 461) { // Back (webOS) — homepage is the root, so exit the app
@@ -91,6 +92,10 @@ function _updateDate() {
 
     // Date display
     _updateDate();
+
+    // Back from another screen of index.html (js/shell.js): that screen's
+    // focus handling may have cleared this ring, and the date may have moved on.
+    Nav.onEnter("home", () => { _setFocus(_focusedTile); _updateDate(); });
 
     // Notify webOS the app finished loading (hides the splash screen)
     if (typeof webOSSystem !== "undefined" && typeof webOSSystem.notifyAppLoaded === "function") {

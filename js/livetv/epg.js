@@ -177,7 +177,7 @@ function renderTimelineHeader() {
         const t = new Date(start.getTime() + i * 30 * 60000);
         const d = document.createElement("div");
         d.className = "tl-header-slot";
-        d.textContent = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        d.textContent = Dom.time(t.getTime());
         frag.appendChild(d);
     }
     header.innerHTML = ""; header.appendChild(frag);
@@ -304,7 +304,7 @@ function _findNowNext(listings) {
     const idx = listings.findIndex(e => { const s = epgStart(e), n = epgEnd(e); return now >= s && now < n; });
     return { cur: listings[idx >= 0 ? idx : 0], next: listings[idx >= 0 ? idx + 1 : 1] };
 }
-function fmtTime(ms) { return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+function fmtTime(ms) { return Dom.time(ms); }
 function formatTimeRange(e) {
     const a = fmtTime(epgStart(e)), b = fmtTime(epgEnd(e));
     return a && b ? `${a} – ${b}` : (a || "");

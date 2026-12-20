@@ -52,6 +52,8 @@
     function recordError(message, source, line, col, stack) {
         try {
             var page = (window.location.pathname.split('/').pop() || 'index.html');
+            /* index.html shows several screens (js/shell.js): say which. */
+            try { if (window.Shell && window.Nav) page += '#' + Nav.current(); } catch (e2) { /* page alone */ }
             var file = String(source || '').split('?')[0].split('/').pop();
             var msg  = maskSecrets(message).slice(0, 300);
             var at   = file ? file + ':' + (line || 0) + (col ? ':' + col : '') : '';
@@ -206,8 +208,44 @@
        being drawn in compatibility mode?") and not just repeat the detection. */
     var pipCompatActive = pipMode === 'compat' || (pipMode === 'auto' && videoPlaneOnly);
 
+    /* ── Polyfill bundle ──────────────────────────────────────────────────────
+       dist/js/vendor/compat.js (tools/build-compat.js) brings Chromium 38 and
+       the WebKit of webOS 1/2 up to what the app and hls.js use: ~80 KB to
+       parse and run on every page. Every module the app needs from it is native
+       and spec-compliant from Chromium 67, so a newer TV only gets the bundle
+       when something is actually missing — webOS 5.40 is Chromium 68 with no
+       AbortController. Each page writes the bundle in, where its <script> tag
+       used to be, when Platform.polyfills says so (or when this file failed
+       before it could say). tools/build-compat.js checks COMPAT_NATIVE_FROM
+       against its module list on every build; keep the checks below in step
+       with it. */
+    var COMPAT_NATIVE_FROM = 67;
+
+    function has(o, k) { return !!o && typeof o[k] === 'function'; }
+    function needsCompat() {
+        if (!(chromium >= COMPAT_NATIVE_FROM)) return true;
+        try {
+            var S = window.Symbol, A = Array.prototype, U8 = window.Uint8Array, NL = window.NodeList;
+            var ok = has(window, 'fetch') && has(window, 'AbortController') &&
+                has(window, 'Promise') && has(window, 'Map') && has(window, 'Set') &&
+                has(window, 'Symbol') && typeof S.iterator === 'symbol' && has(A, S.iterator) &&
+                has(Array, 'from') && has(A, 'find') && has(A, 'findIndex') && has(A, 'includes') && has(A, 'fill') &&
+                has(String.prototype, 'includes') && has(String.prototype, 'startsWith') &&
+                has(String.prototype, 'endsWith') && has(String.prototype, 'repeat') &&
+                has(Object, 'assign') && has(Object, 'entries') && has(Object, 'values') &&
+                has(Number, 'isNaN') && has(Number, 'isFinite') &&
+                has(U8, 'from') && has(U8 && U8.prototype, 'slice') && has(U8 && U8.prototype, 'fill') &&
+                has(U8 && U8.prototype, 'includes') && has(U8 && U8.prototype, 'lastIndexOf') &&
+                has(NL && NL.prototype, 'forEach') && has(NL && NL.prototype, S.iterator);
+            return !ok;
+        } catch (e) { return true; }
+    }
+
+    var polyfills = needsCompat();
+
     window.Platform = {
         chromium:       chromium,
+        polyfills:      polyfills,
         isWebOS:        isWebOS,
         isLegacy:       isLegacy,
         videoPlaneOnly: videoPlaneOnly,

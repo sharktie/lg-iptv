@@ -20,15 +20,15 @@
 
 (function boot() {
   /* ── Boot ────────────────────────────────────────────────────────── */
-  if (!cfg) {
+  if (!vodCfg) {
     showStatus('No server configured — open Settings first.', false);
     return;
   }
-  if (cfg.type === 'm3u') {
+  if (vodCfg.type === 'm3u') {
     showStatus('VOD isn’t available for M3U playlists. Switch to an Xtream profile in Settings to browse movies & series.', false);
     return;
   }
-  if (!cfg.server_url) {
+  if (!vodCfg.server_url) {
     showStatus('No server configured — open Settings first.', false);
     return;
   }

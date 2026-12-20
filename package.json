@@ -4,8 +4,9 @@
   "description": "A fast, lightweight IPTV player built for webOS TVs by LG.",
   "main": "index.js",
   "scripts": {
-    "build": "babel js --out-dir dist/js && node tools/build-compat.js && node tools/build-css.js",
+    "build": "babel js --out-dir dist/js && node tools/build-compat.js && node tools/build-css.js && node tools/build-bundles.js",
     "build:css": "node tools/build-css.js",
+    "where": "node tools/where.js",
     "lint": "eslint js assets/boot.js && stylelint \"dist/css/*.css\"",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test \"tests/unit/*.test.js\"",

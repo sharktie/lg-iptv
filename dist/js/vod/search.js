@@ -49,7 +49,7 @@ function initSearchEngine() {
   var seriesUrl = apiUrl('action=get_series');
   try {
     if (typeof Worker === 'undefined') throw new Error('no worker');
-    searchWorker = new Worker('../dist/js/vod-search-worker.js');
+    searchWorker = new Worker(Nav.root + 'dist/js/vod-search-worker.js');
     searchUseWorker = true;
     searchWorker.onmessage = function (ev) {
       var d = ev.data || {};

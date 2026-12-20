@@ -504,6 +504,20 @@
     })(0);
   });
 
+  /* ── Display panel: screens ────────────────────────────────────────────────
+     Whether index.html keeps Home, Live TV, VOD and Catch-up loaded as one
+     page (js/shell.js, core/nav.js). Read when the app next loads — which
+     leaving Settings does. */
+  (function populateScreens() {
+    var sel = document.getElementById('cfg-keep-screens');
+    if (!sel || typeof Nav === 'undefined') return;
+    sel.value = loadRaw(Nav.KEEP_KEY, '1') === '0' ? '0' : '1';
+    sel.addEventListener('change', function () {
+      saveRaw(Nav.KEEP_KEY, sel.value);
+      setStatus('keep-screens-status', 'Saved — takes effect when you leave Settings.', 'ok', 5000);
+    });
+  })();
+
   /* ── Display panel: interface size ─────────────────────────────────────────
      Applied live on change so the user sees the new size while choosing,
      instead of having to save and navigate back. assets/boot.js owns the storage
@@ -969,8 +983,9 @@
       }
     }
 
-    /* Per-page load times, recorded by assets/boot.js on every page. This is
-       the number that decides whether a single-page rewrite is worthwhile. */
+    /* Load times: each page's, recorded by assets/boot.js, and each screen's
+       of index.html (js/shell.js) — "#vod" the first time it opens, "#vod
+       again" coming back to it. */
     var timings = load(UIScale && UIScale.TIMING_KEY ? UIScale.TIMING_KEY : 'iptv_page_timings', null);
     if (!timings) {
       try {
@@ -985,7 +1000,7 @@
         if (t && t.ready > slowest) slowest = t.ready;
         list.appendChild(diagRow('Load · ' + n, t && t.ready ? t.ready + ' ms' : '—', t && t.full ? 'fully loaded ' + t.full + ' ms' : ''));
       });
-      list.appendChild(diagRow('Navigation cost', slowest ? slowest + ' ms' : '—', slowest > 800 ? 'Slow — a single-page rewrite would help' : slowest ? 'Acceptable — a rewrite would not pay off' : ''));
+      list.appendChild(diagRow('Slowest load', slowest ? slowest + ' ms' : '—', slowest > 800 ? 'Slow on this TV' : slowest ? 'Fine' : ''));
     } else {
       list.appendChild(diagRow('Page load times', 'none recorded yet', 'Visit Live TV and VOD, then come back'));
     }
@@ -1495,7 +1510,7 @@
   if (typeof tvGoBack !== 'function') {
     window.tvGoBack = function (backUrl) {
       if (backUrl) {
-        window.location.href = backUrl;
+        Nav.go(backUrl);
       } else {
         Dom.exitApp();
       }

@@ -41,13 +41,13 @@
     function epgStart(e) { return Number(e.start_timestamp || 0) * 1000; }
     function epgEnd(e)   { return Number(e.stop_timestamp || e.end_timestamp || 0) * 1000; }
     function decode(s)   { return (typeof xtreamDecodeEPG === 'function') ? xtreamDecodeEPG(s) : (s || ''); }
-    function fmtTime(ms) { return new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
+    function fmtTime(ms) { return Dom.time(ms); }
     function dayKey(ms)  { var d = new Date(ms); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
     function dayLabel(ms) {
         var k = dayKey(ms), now = Date.now();
         if (k === dayKey(now))             return 'Today';
         if (k === dayKey(now - 86400000))  return 'Yesterday';
-        return new Date(ms).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+        return Dom.day(ms);
     }
     function whenLabel(e) { return dayLabel(epgStart(e)) + ' · ' + fmtTime(epgStart(e)); }
     function archiveDays(ch) { return parseInt(ch.tv_archive_duration, 10) || 0; }
@@ -524,7 +524,7 @@
             url: urls[0], urls: urls, type: 'catchup', name: title, icon: chIcon,
             search_name: decode(e.title)
         });
-        window.location.href = Models.storeHandover(handover, '../pages/player.html');
+        Nav.go(Models.storeHandover(handover, '../pages/player.html'));
     }
 
     /* ── D-pad navigation ────────────────────────────────────────────── */
@@ -538,7 +538,11 @@
     var dayIndex = 0, progIndex = 0, progSub = 'play';   // progSub: 'play' | 'pin'
     var pendingMainFocus = false;   // jump into the archive once it finishes loading
 
+    /* Hidden behind another screen of index.html (js/shell.js), Catch-up leaves
+       the document's rings alone: they are that screen's. Its own it repaints
+       when it is shown again (Nav.onEnter below). */
     function clearRings() {
+        if (!Nav.active('catchup')) return;
         document.querySelectorAll('.tv-focus-visible').forEach(function (el) { el.classList.remove('tv-focus-visible'); });
         document.querySelectorAll('.cu-row-active').forEach(function (el) { el.classList.remove('cu-row-active'); });
     }
@@ -672,6 +676,7 @@
     }
 
     window.addEventListener('keydown', function (e) {
+        if (!Nav.active('catchup')) return;   // another screen of index.html is in front
         var kc = Dom.keyCode(e);   // also maps remotes that send only a named key
 
         if (document.activeElement === elSearch) {
@@ -698,7 +703,7 @@
 
     /* ── Header + search wiring ──────────────────────────────────────── */
     document.getElementById('cu-home-btn').addEventListener('click', function () { tvGoBack('../index.html'); });
-    document.getElementById('cu-settings-btn').addEventListener('click', function () { window.location.href = '../pages/settings.html'; });
+    document.getElementById('cu-settings-btn').addEventListener('click', function () { Nav.go('../pages/settings.html'); });
     var _searchTimer = null;
     elSearch.addEventListener('input', function () {
         clearTimeout(_searchTimer);
@@ -707,10 +712,18 @@
 
     if (typeof window.tvGoBack !== 'function') {
         window.tvGoBack = function (backUrl) {
-            if (backUrl) { window.location.href = backUrl; }
+            if (backUrl) { Nav.go(backUrl); }
             else { Dom.exitApp(); }
         };
     }
+
+    /* Back from another screen of index.html (js/shell.js), which may have
+       cleared this screen's rings. A search box left focused was blurred on
+       the way out, so that zone resumes at the channel list. */
+    Nav.onEnter('catchup', function () {
+        if (zone === 'main') { if (mainMode === 'cw') paintCw(); else paintArchive(); }
+        else focusSidebar();
+    });
 
     /* ── Boot ────────────────────────────────────────────────────────── */
     if (typeof webOSSystem !== 'undefined' && typeof webOSSystem.notifyAppLoaded === 'function') {

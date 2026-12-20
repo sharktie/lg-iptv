@@ -98,7 +98,7 @@ function lazyFetchVodInfo(item) {
     if (!item.stream_id) return Promise.resolve(item);
     item._infoPromise = fetchJSON(apiUrl('action=get_vod_info&vod_id=' + encodeURIComponent(item.stream_id)))
         .then(function (data) {
-            item._subs = Subs.fromVodInfo(data, cfg);
+            item._subs = Subs.fromVodInfo(data, vodCfg);
             /* Record the reply HERE, at the request that actually made it. The
                player retries get_vod_info later and records there, but only for
                movies and only when it comes up empty — so for every other route
@@ -193,7 +193,7 @@ function loadSeries(item) {
                     }
                 }
                 if (firstEp) {
-                    Subs.recordDiag(titleOf(item) || '', Subs.fromEpisode(firstEp, cfg), {
+                    Subs.recordDiag(titleOf(item) || '', Subs.fromEpisode(firstEp, vodCfg), {
                         source:     'detail · get_series_info',
                         panelShape: Subs.describePayload(firstEp),
                         panelRaw:   Subs.rawSample(firstEp)
@@ -225,7 +225,7 @@ function loadSeries(item) {
    the time an episode ends. Models.playlist — the player builds the same
    thing when it has to look a season up itself. */
 function buildPlaylist(eps) {
-    return Models.playlist(eps, function (ep) { return Subs.fromEpisode(ep, cfg); });
+    return Models.playlist(eps, function (ep) { return Subs.fromEpisode(ep, vodCfg); });
 }
 
 function selectSeason(sn) {
@@ -325,7 +325,7 @@ function playItem(meta) {
         series_name: meta.series_name, playlist: meta.playlist, playlist_index: meta.playlist_index,
         search_name: meta.search_name, year: meta.year, tmdb_id: meta.tmdb_id, imdb_id: meta.imdb_id
     });
-    window.location.href = Models.storeHandover(handover, '../pages/player.html');
+    Nav.go(Models.storeHandover(handover, '../pages/player.html'));
 }
 
 function playCurrentMovie() {

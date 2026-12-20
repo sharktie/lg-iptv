@@ -18,9 +18,25 @@ var searchFocus = 0;
 var _focusRailsAfterRender = false;
 
 function focusZone(z) { zone = z; clearRings(); }
+/* Hidden behind another screen of index.html (js/shell.js), VOD leaves the
+   document's rings alone: they are that screen's. Its own it repaints when it
+   is shown again (repaintFocus). */
 function clearRings() {
+    if (!Nav.active('vod')) return;
     document.querySelectorAll('.tv-focus-visible').forEach(function (el) { el.classList.remove('tv-focus-visible'); });
 }
+
+/* Puts the focus ring back where VOD left it, when it is shown again as a
+   screen of index.html (js/shell.js): the screen in front meanwhile clears
+   rings across the whole document. Same order as the key handler below. */
+function repaintFocus() {
+    if (!elDetail.hidden) paintDetailFocus();
+    else if (!elCategory.hidden) paintCategoryFocus();
+    else if (!elSearch.hidden) paintSearchFocus();
+    else if (zone === 'sidebar') paintSidebarFocus();
+    else paintRailFocus();
+}
+Nav.onEnter('vod', function () { repaintFocus(); });
 
 /* ── Sidebar (collapsible left nav + categories) ─────────────────── */
 function sidebarEl() { return document.getElementById('vod-sidebar'); }
@@ -136,7 +152,7 @@ function activateNav(item) {
     if (!item) return;
     var action = item.dataset.action;
     if (action === 'search') { collapseSidebar(); openSearch(); }
-    else if (action === 'settings') { window.location.href = '../pages/settings.html'; }
+    else if (action === 'settings') { Nav.go('../pages/settings.html'); }
     else {
         collapseSidebar();
         if (action !== activeType) { _focusRailsAfterRender = true; focusZone('rails'); loadType(action); }
@@ -194,6 +210,7 @@ function paintSearchFocus() {
 }
 
 window.addEventListener('keydown', function (e) {
+    if (!Nav.active('vod')) return;   // another screen of index.html is in front
     var kc = Dom.keyCode(e);   // also maps remotes that send only a named key
 
     /* When typing in the search box */
@@ -243,7 +260,7 @@ window.addEventListener('keydown', function (e) {
 
     /* Sidebar */
     if (zone === 'sidebar') {
-        if (kc === KEY.BACK)  { collapseSidebar(); history.back(); return; }
+        if (kc === KEY.BACK)  { collapseSidebar(); Nav.go('../index.html'); return; }
         var si = sidebarItems();
         if (kc === KEY.UP)        { sidebarIndex = Math.max(0, sidebarIndex - 1); paintSidebarFocus(); }
         else if (kc === KEY.DOWN) { sidebarIndex = Math.min(si.length - 1, sidebarIndex + 1); paintSidebarFocus(); }

@@ -106,6 +106,30 @@ function _vsSyncScroll() {
     _vsRender();
 }
 
+/* Live TV shown again as a screen of index.html (js/shell.js). Hidden, nothing
+   in it has a size — and it may even have built its list then, if it was left
+   while still loading — so measure the rows and the viewport again and draw
+   the rows that are really in view. */
+function refreshVirtualScroll() {
+    measureRowHeight();
+    const wrap = document.getElementById("channel-list-wrap");
+    const list = document.getElementById("channel-list");
+    if (!wrap || !list) return;
+    _vsHeight = _vsViewHeight(wrap);
+    _vsScrollTop = wrap.scrollTop;
+    if (!_vsChannels.length) return;
+    list.style.height = (_vsChannels.length * VS_ROW_H) + "px";
+    _vsRender();
+}
+
+/* The list's viewport, which can't be taller than the window. Measured before
+   the page's styles apply — a stylesheet that never loaded, on Live TV as a
+   screen of index.html — the list would be as tall as all its rows, and every
+   one of them would be drawn. Hidden it measures 0: keep the last height. */
+function _vsViewHeight(wrap) {
+    return Math.min(wrap.clientHeight, window.innerHeight) || _vsHeight;
+}
+
 function _vsSetChannels(channels, keepScroll) {
     _vsChannels = channels;
     const wrap = document.getElementById("channel-list-wrap");
@@ -114,7 +138,7 @@ function _vsSetChannels(channels, keepScroll) {
     list.style.height   = (channels.length * VS_ROW_H) + "px";
     list.style.position = "relative";
     if (!keepScroll) { wrap.scrollTop = _vsScrollTop = 0; }
-    _vsHeight = wrap.clientHeight || _vsHeight;
+    _vsHeight = _vsViewHeight(wrap);
     _vsRender();
 }
 

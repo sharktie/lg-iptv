@@ -287,10 +287,7 @@ function renderTimelineHeader() {
     var t = new Date(start.getTime() + i * 30 * 60000);
     var d = document.createElement("div");
     d.className = "tl-header-slot";
-    d.textContent = t.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit"
-    });
+    d.textContent = Dom.time(t.getTime());
     frag.appendChild(d);
   }
   header.innerHTML = "";
@@ -441,10 +438,7 @@ function _findNowNext(listings) {
   };
 }
 function fmtTime(ms) {
-  return new Date(ms).toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit"
-  });
+  return Dom.time(ms);
 }
 function formatTimeRange(e) {
   var a = fmtTime(epgStart(e)),

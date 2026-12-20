@@ -20,9 +20,9 @@
 
 (function boot() {
     /* ── Boot ────────────────────────────────────────────────────────── */
-    if (!cfg) { showStatus('No server configured — open Settings first.', false); return; }
-    if (cfg.type === 'm3u') { showStatus('VOD isn’t available for M3U playlists. Switch to an Xtream profile in Settings to browse movies & series.', false); return; }
-    if (!cfg.server_url) { showStatus('No server configured — open Settings first.', false); return; }
+    if (!vodCfg) { showStatus('No server configured — open Settings first.', false); return; }
+    if (vodCfg.type === 'm3u') { showStatus('VOD isn’t available for M3U playlists. Switch to an Xtream profile in Settings to browse movies & series.', false); return; }
+    if (!vodCfg.server_url) { showStatus('No server configured — open Settings first.', false); return; }
     cardIndex = 0; railIndex = 0;
     zone = 'rails';
     _focusRailsAfterRender = true;   // land in the rails once content first renders

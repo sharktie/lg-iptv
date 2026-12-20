@@ -28,3 +28,4 @@
 /playwright.config.js
 /eslint.config.mjs
 /stylelint.config.mjs
+/dist/maps/

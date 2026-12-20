@@ -995,7 +995,7 @@
         try { player.destroyHls(); } catch (e) {}
         try { video.pause(); } catch (e) {}
         if (window.history.length > 1) window.history.back();
-        else window.location.href = '../pages/vod.html';
+        else Nav.go('../pages/vod.html');
     }
 
     /* ── Icon state ──────────────────────────────────────────────────────── */

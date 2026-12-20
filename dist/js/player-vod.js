@@ -1207,7 +1207,7 @@
     try {
       video.pause();
     } catch (e) {}
-    if (window.history.length > 1) window.history.back();else window.location.href = '../pages/vod.html';
+    if (window.history.length > 1) window.history.back();else Nav.go('../pages/vod.html');
   }
 
   /* ── Icon state ──────────────────────────────────────────────────────── */

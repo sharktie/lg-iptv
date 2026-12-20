@@ -53,6 +53,9 @@ body {
    top half of the screen and pushed the programme list to the bottom. */
 [hidden] { display: none !important; }
 
+/* A screen of the single page (js/shell.js) that isn't in front. */
+.screen-off { display: none !important; }
+
 /* Focus ring. :focus-visible is Chromium 86+, so webOS 3–6 drop both rules
    that use it and fall back to the browser's own ring. The plain :focus rule
    gives them the ring newer TVs draw for the D-pad; on newer engines the two

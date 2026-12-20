@@ -83,7 +83,7 @@ function fillRail(rail) {
     catId = rail.dataset.catId;
   var track = rail.querySelector('.vod-rail-track');
   var action = type === 'series' ? 'get_series' : 'get_vod_streams';
-  var ck = 'vod_content_' + Config.scope(cfg) + '_' + type + '_' + catId;
+  var ck = 'vod_content_' + Config.scope(vodCfg) + '_' + type + '_' + catId;
   var url = apiUrl('action=' + action + '&category_id=' + encodeURIComponent(catId));
 
   // skeleton shimmer while loading
@@ -201,7 +201,7 @@ function loadType(type) {
   }
   showStatus('Loading…', true);
   var action = type === 'series' ? 'get_series_categories' : 'get_vod_categories';
-  var ck = (type === 'series' ? 'vod_cats_series_' : 'vod_cats_movie_') + Config.scope(cfg);
+  var ck = (type === 'series' ? 'vod_cats_series_' : 'vod_cats_movie_') + Config.scope(vodCfg);
   fetchCachedList(ck, apiUrl('action=' + action), Models.category).then(function (data) {
     cats[type] = Array.isArray(data) ? data : [];
     renderRails();

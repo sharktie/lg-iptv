@@ -31,7 +31,7 @@ var _assignPanelIndex = 0;
 
 function tvGoBack(backUrl) {
   if (backUrl) {
-    window.location.href = backUrl;
+    Nav.go(backUrl);
   } else {
     Dom.exitApp();
   }
@@ -57,6 +57,7 @@ function initTVNavigation() {
   // (a history entry was pushed in showAssignPanel so that one Back press
   // closes the panel instead of leaving the page).
   window.addEventListener("popstate", function () {
+    if (!Nav.active("livetv")) return;
     if (document.querySelector(".assign-panel")) {
       _assignHistoryPushed = false;
       closeAssignPanels();
@@ -94,6 +95,7 @@ var _KEY = {
   CH_DN_ALT: 34
 };
 function onTVKeyDown(e) {
+  if (!Nav.active("livetv")) return; // another screen of index.html is in front
   var kc = _keyCode(e);
 
   // Multiview owns the whole remote while it's open — it's a separate screen,
@@ -457,9 +459,7 @@ function setTVZone(zone) {
   tvFocusZone = zone;
   tvRowSubZone = "row";
   tvSidebarSubZone = "item";
-  document.querySelectorAll(".tv-focus-visible").forEach(function (el) {
-    return el.classList.remove("tv-focus-visible");
-  });
+  _clearFocus();
   document.querySelectorAll(".tv-row-active").forEach(function (el) {
     return el.classList.remove("tv-row-active");
   });
@@ -498,7 +498,12 @@ function getSidebarFocusables() {
     return el.offsetParent !== null;
   });
 }
+
+/* Hidden behind another screen of index.html (js/shell.js), Live TV leaves the
+   document's rings alone: they are that screen's. Its own it repaints when it
+   is shown again (Nav.onEnter in app.js). */
 function _clearFocus() {
+  if (!Nav.active("livetv")) return;
   document.querySelectorAll(".tv-focus-visible").forEach(function (el) {
     return el.classList.remove("tv-focus-visible");
   });

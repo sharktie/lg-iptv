@@ -145,7 +145,9 @@ jobs:
           VERSION=${{ steps.version.outputs.version }}
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add appinfo.json manifest.json index.html pages/livetv.html
+          # dist/bundles/screen-livetv.js: Live TV as a screen of index.html, built
+          # from pages/livetv.html above — the version label is in its markup.
+          git add appinfo.json manifest.json index.html pages/livetv.html dist/bundles/screen-livetv.js
           git commit -m "chore: bump version to $VERSION [skip ci]"
           git push
 

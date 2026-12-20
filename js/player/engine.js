@@ -158,6 +158,8 @@ class IPTVPlayer {
         const self = this;
         window.addEventListener("keydown", function (e) {
             if (typeof Multiview !== "undefined" && Multiview.isOpen()) return;
+            // Live TV hidden behind another screen of index.html (js/shell.js).
+            if (!Nav.shown(self.video)) return;
             const kc = e.keyCode || e.which;
             if (kc === 403 /* RED */ || kc === 67 /* 'c' */)            { e.preventDefault(); self.cycleEngine(); }
             else if (kc === 404 /* GREEN */ || kc === 68 /* 'd' */)     { e.preventDefault(); self._toggleDiag(); }
@@ -1379,7 +1381,7 @@ class IPTVPlayer {
         q.push(callback);
         if (q.length > 1) return;
         const s = document.createElement("script");
-        s.src = "../assets/hls.min.js";
+        s.src = Nav.root + "assets/hls.min.js";
         const flush = function () {
             const fns = IPTVPlayer._hlsQueue || [];
             IPTVPlayer._hlsQueue = null;

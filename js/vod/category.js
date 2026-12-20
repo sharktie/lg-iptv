@@ -15,7 +15,7 @@
 var catItems = [], catFocus = 0, catReturn = 'rails';
 
 function openCategory(title, type, catId) {
-    var ck = 'vod_content_' + Config.scope(cfg) + '_' + type + '_' + catId;
+    var ck = 'vod_content_' + Config.scope(vodCfg) + '_' + type + '_' + catId;
     var cached = cacheGet(ck);
     catReturn = zone;
 

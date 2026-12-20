@@ -16,7 +16,9 @@
    Local aliases for the core modules. They read better at the density this
    file uses them, and they keep the call sites short enough to stay on one
    line, which most of the rendering code depends on for legibility. */
-var cfg = Config.resolve();
+/* Not `cfg`: Live TV's state.js has a global of that name, and both are
+   screens of one page in index.html (js/shell.js). */
+var vodCfg = Config.resolve();
 
 /* The VOD caches used to be keyed by the server URL, which two accounts on one
    provider host share — so a second line saw the first one's category and
@@ -32,9 +34,9 @@ var cfg = Config.resolve();
     } catch (e) {}
 }());
 
-function apiUrl(params)          { return Config.apiUrl(cfg, params); }
-function buildMovieUrl(id, ext)  { return Config.movieUrl(cfg, id, ext); }
-function buildEpisodeUrl(id, ext){ return Config.episodeUrl(cfg, id, ext); }
+function apiUrl(params)          { return Config.apiUrl(vodCfg, params); }
+function buildMovieUrl(id, ext)  { return Config.movieUrl(vodCfg, id, ext); }
+function buildEpisodeUrl(id, ext){ return Config.episodeUrl(vodCfg, id, ext); }
 function cacheGet(key)           { return Store.cacheGet(key); }
 function cacheSet(key, data)     { return Store.cacheSet(key, data); }
 function fetchJSON(url)          { return Net.json(url); }

@@ -232,12 +232,54 @@ window.Dom = function () {
     var t = a.tagName;
     return t === 'INPUT' || t === 'TEXTAREA';
   }
+
+  /* Clock and date labels. toLocaleTimeString/toLocaleDateString with
+     options build a new Intl.DateTimeFormat on every call, and the guide
+     asks for two per programme block — a quarter of a second of each Live TV
+     load at TV speed. Each format is built once, on first use. Without Intl
+     (the WebKit of webOS 1/2), or for an invalid time, the plain call stays:
+     it ignores the options there and says "Invalid Date" here, as before,
+     where Intl's format() would throw. */
+  var formats = {};
+  function formatter(key, opts) {
+    if (!formats.hasOwnProperty(key)) {
+      var f = null;
+      try {
+        if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) f = new Intl.DateTimeFormat([], opts);
+      } catch (e) {
+        f = null;
+      }
+      formats[key] = f;
+    }
+    return formats[key];
+  }
+  var TIME = {
+    hour: '2-digit',
+    minute: '2-digit'
+  };
+  var DAY = {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  };
+  /* "14:05", in the TV's own 12/24-hour style. */
+  function time(ms) {
+    var f = formatter('time', TIME);
+    return f && isFinite(ms) ? f.format(ms) : new Date(ms).toLocaleTimeString([], TIME);
+  }
+  /* "Sat 19 Dec". */
+  function day(ms) {
+    var f = formatter('day', DAY);
+    return f && isFinite(ms) ? f.format(ms) : new Date(ms).toLocaleDateString([], DAY);
+  }
   return {
     $: $,
     $$: $$,
     byId: byId,
     el: el,
     escHtml: escHtml,
+    time: time,
+    day: day,
     clear: clear,
     show: show,
     RING: RING,
